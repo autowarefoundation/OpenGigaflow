@@ -54,6 +54,37 @@ To make them yourself, use [py123d_flow](https://github.com/OpenGigaflow/py123d_
 nuPlan and Waymo Open Motion into `.bin` files. The
 [nuPlan co-simulation README](opengigaflow/ocean/cosim/nuplan/README.md) gives the command for the city maps.
 
+### Autoware Lanelet2 maps
+
+`data_utils/lanelet2_to_map_bin.py` converts an [Autoware](https://github.com/autowarefoundation/autoware)
+Lanelet2 map (`lanelet2_map.osm`) into a `.bin` for gigaflow self-play. Lane directions and successors come from
+the Lanelet2 routing graph, traffic lights and stop signs from its regulatory elements. Two public maps work as
+examples:
+
+```bash
+# simple-lanelet2 reads the map; pyproj projects maps without MGRS local_x/local_y tags to UTM
+uv pip install -e ".[lanelet2]"
+
+# Kashiwanoha: the Autoware planning-simulation sample map
+curl -LO https://autoware-files.s3.us-west-2.amazonaws.com/maps/demos/sample-map-planning.zip
+unzip sample-map-planning.zip
+python data_utils/lanelet2_to_map_bin.py sample-map-planning/lanelet2_map.osm \
+  maps/kashiwanoha/kashiwanoha.bin --report maps/kashiwanoha/conversion_report.json
+
+# Nishi-Shinjuku: the AWSIM map (CC BY-NC 4.0)
+curl -LO https://github.com/tier4/AWSIM/releases/download/v1.1.0/nishishinjuku_autoware_map.zip
+unzip nishishinjuku_autoware_map.zip
+python data_utils/lanelet2_to_map_bin.py nishishinjuku_autoware_map/lanelet2_map.osm \
+  maps/nishishinjuku/nishishinjuku.bin --report maps/nishishinjuku/conversion_report.json
+
+opengigaflow train env.map_dir=maps/nishishinjuku env.num_maps=1 env.speed_limit_random_prob=0.0
+```
+
+- The report lists lane, line and traffic-control counts, and the map origin the coordinates were shifted by.
+- `--loop-only` spawns and routes agents only on the largest set of lanes that can all reach each other, so no
+  agent drives into a dead end; the other lanes stay as observed geometry.
+- The converted maps carry no speed zones, so `env.speed_limit_random_prob` must be 0.
+
 ## Train
 
 All settings, with comments, are in `opengigaflow/config/opengigaflow.yaml`. The defaults are sized for the server

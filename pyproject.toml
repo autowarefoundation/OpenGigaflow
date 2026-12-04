@@ -20,6 +20,10 @@ dynamic = ["dependencies"]
 test = [
     'pytest',
 ]
+lanelet2 = [
+    'simple-lanelet2',
+    'pyproj',
+]
 
 [project.scripts]
 opengigaflow = "opengigaflow.rl:main"
