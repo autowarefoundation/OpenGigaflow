@@ -1,0 +1,74 @@
+env:
+  eval_mode: true
+  compute_eval_metrics: true
+  collision_behavior: ignore  # training uses stop; ignore keeps violators driving so they do not block the others
+  offroad_behavior: ignore
+  traffic_light_behavior: ignore
+  stop_sign_behavior: stop
+  dt: 0.3
+  reward_randomization: false
+  reward_collision: 1.5
+  reward_offroad: 1.5
+  reward_stop_line: 1.0  # top of the U(0, 1) training range = most cautious
+  reward_goal: 1.0
+  reward_overspeed: 0.05
+  reward_comfort: 0.05
+  reward_velocity: 0.0025
+  reward_lane_align: 0.025
+  reward_lane_center: 0.001
+  reward_timestep: 0.000025
+  reward_reverse: 0.005
+  goal_speed: 3.0
+  goal_source: "route"
+  goal_radius: 2.0
+  goal_regen_mode: "rolling"
+  num_goals: 2
+  min_goal_spacing: 20.0
+  max_goal_spacing: 50.0
+  obs_norm_goal_offset_m: 100.0
+  traffic_lights_enabled: true
+  speed_limit_random_prob: 0.0  # converted Lanelet2 maps carry no SPDZONE1 speed zones
+  obs_dropout_lane: 0.0
+  obs_dropout_boundary: 0.0
+  partner_blindness_prob: 0.0
+  partner_blindness_prob_min: 0.0
+  partner_blindness_trigger_prob: 0.0
+  phantom_braking_prob: 0.0
+  phantom_braking_trigger_prob: 0.0
+  use_neighbor_cache: true
+  termination_mode: false
+  spawn_lateral_offset_max_frac: 0.0
+  spawn_heading_max_deg: 0.0
+  pose_noise_xy_m: 0.0
+  pose_noise_yaw_deg: 0.0
+  scripted_pedestrian_ratio: 0.3
+  stopped_vehicle_count: 20
+  stopped_vehicle_stop_line_clearance_m: 10.0
+  stopped_vehicle_branch_clearance_m: 5.0
+
+benchmarks:
+  - name: lanelet2
+    seed: 42
+    num_scenarios: 30
+    env:
+      simulation_mode: gigaflow
+      num_maps: 1
+      min_agents_per_env: 150
+      max_agents_per_env: 250
+      max_scenarios_per_batch: null
+      scenario_length: 600  # 180 s at dt 0.3
+      control_mode: control_vehicles
+      map_dir: maps/kashiwanoha
+
+  - name: lanelet2_render
+    seed: 42
+    num_scenarios: 2
+    env:
+      simulation_mode: gigaflow
+      num_maps: 1
+      min_agents_per_env: 150
+      max_agents_per_env: 250
+      max_scenarios_per_batch: null
+      scenario_length: 600
+      control_mode: control_vehicles
+      map_dir: maps/kashiwanoha
