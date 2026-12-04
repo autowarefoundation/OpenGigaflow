@@ -84,6 +84,10 @@
 #define GOAL_SOURCE_EXTERNAL 3 // co-sim: goal windows pushed by the external sim (c_set_agent_goals)
 #define GOAL_SOURCE_GT_MAP 4   // logged-trajectory goals projected onto the nearest co-directional lane center
 
+#define TRAFFIC_SIDE_AUTO 0 // inferred per map from the side opposing lanes run on
+#define TRAFFIC_SIDE_LEFT 1
+#define TRAFFIC_SIDE_RIGHT 2
+
 #define MAX_BACKWARD_SPEED -2.0f
 #define STEERING_LIMIT 0.667f
 #define MAX_STEERING_ANGLE_RAD 0.55f
@@ -127,6 +131,21 @@ static const float STEERING_VALUES[NUM_STEERING_ACTIONS]
 #define COSIM_PARTNER_DEFAULT_LENGTH_M 4.5f // co-sim partner slot box until the external sim sets sizes
 #define COSIM_PARTNER_DEFAULT_WIDTH_M 2.0f
 #define COSIM_PARTNER_DEFAULT_HEIGHT_M 1.5f
+#define STOPPED_VEHICLE_MAX_COUNT 512
+#define STOPPED_VEHICLE_CANDIDATE_STEP_M 1.0f
+#define STOPPED_VEHICLE_MAX_LANE_LENGTH_M 100000.0f // map lane lengths outside [0, MAX] abort the candidate build
+#define STOPPED_VEHICLE_MAX_CANDIDATE_COUNT 10000000
+#define STOPPED_VEHICLE_SIDE_BAND_MIN_WIDTHS 0.6f // a lane within [MIN, MAX] lane widths to one side = lane beside
+#define STOPPED_VEHICLE_SIDE_BAND_MAX_WIDTHS 1.6f
+#define STOPPED_VEHICLE_SIDE_BAND_HALF_LENGTH_M 3.0f
+#define STOPPED_VEHICLE_OPPOSING_MAX_COS -0.866f // heading difference beyond 150 degrees = opposing lane
+#define TRAFFIC_SIDE_OPPOSING_SEARCH_MAX_M 30.0f // reaches opposing lanes across a highway median
+#define STOPPED_VEHICLE_MIN_LENGTH_M 4.0f
+#define STOPPED_VEHICLE_MAX_LENGTH_M 5.0f
+#define STOPPED_VEHICLE_MIN_WIDTH_M 1.7f
+#define STOPPED_VEHICLE_MAX_WIDTH_M 1.9f
+#define STOPPED_VEHICLE_HEIGHT_M 1.5f
+#define STOPPED_VEHICLE_PLACEMENT_ATTEMPTS 30
 #define SPAWN_OFFROAD_SCALE_FACTOR 1.1f
 #define MAX_SPAWN_ATTEMPTS 30
 #define SPAWN_HEIGHT_M 1.5f

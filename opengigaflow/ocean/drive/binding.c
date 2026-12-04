@@ -626,6 +626,28 @@ static int my_init(Drive *env, PyObject *kwargs) {
             "scripted_pedestrian_slots needs gigaflow simulation_mode without cosim_partner_slots");
         return -1;
     }
+    env->stopped_vehicle_count = (int) unpack(kwargs, "stopped_vehicle_count");
+    env->stopped_vehicle_stop_line_clearance_m = (float) unpack(kwargs, "stopped_vehicle_stop_line_clearance_m");
+    env->stopped_vehicle_branch_clearance_m = (float) unpack(kwargs, "stopped_vehicle_branch_clearance_m");
+    env->stopped_vehicle_edge_margin_m = (float) unpack(kwargs, "stopped_vehicle_edge_margin_m");
+    env->stopped_vehicle_traffic_side = (int) unpack(kwargs, "stopped_vehicle_traffic_side");
+    bool stopped_vehicle_mode_valid = env->stopped_vehicle_count == 0
+        || (env->simulation_mode == SIMULATION_MODE_GIGAFLOW && env->cosim_partner_slots == 0);
+    bool stopped_vehicle_valid = env->stopped_vehicle_count >= 0
+        && env->stopped_vehicle_count <= STOPPED_VEHICLE_MAX_COUNT && stopped_vehicle_mode_valid
+        && env->stopped_vehicle_stop_line_clearance_m >= 0.0f && isfinite(env->stopped_vehicle_stop_line_clearance_m)
+        && env->stopped_vehicle_branch_clearance_m >= 0.0f && isfinite(env->stopped_vehicle_branch_clearance_m)
+        && env->stopped_vehicle_edge_margin_m >= 0.0f && isfinite(env->stopped_vehicle_edge_margin_m)
+        && env->stopped_vehicle_traffic_side >= TRAFFIC_SIDE_AUTO
+        && env->stopped_vehicle_traffic_side <= TRAFFIC_SIDE_RIGHT;
+    if (!stopped_vehicle_valid) {
+        PyErr_Format(
+            PyExc_ValueError,
+            "stopped vehicles need 0 <= stopped_vehicle_count <= %d (> 0 only in gigaflow without cosim partner "
+            "slots), finite, non-negative clearances and edge margin, and a TRAFFIC_SIDE_* traffic side",
+            STOPPED_VEHICLE_MAX_COUNT);
+        return -1;
+    }
     env->reward_conditioning = (bool) unpack(kwargs, "reward_conditioning");
     env->reward_randomization = (bool) unpack(kwargs, "reward_randomization");
     env->compute_eval_metrics = (bool) unpack(kwargs, "compute_eval_metrics");

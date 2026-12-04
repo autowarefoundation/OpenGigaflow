@@ -35,6 +35,15 @@ env:
   # Gigaflow spawn pose noise: lateral offset as a fraction of half the lane width, heading offset in degrees
   spawn_lateral_offset_max_frac: 1.0
   spawn_heading_max_deg: 30.0
+  # Gigaflow parked vehicles per env (0 disables; not with cosim_partner_slots): static car-sized boxes re-placed every
+  # reset on curb-side drivable lanes outside junction lanes, at least the clearances away from any stop line and lane
+  # branch/merge point, shifted curbward until the edge margin inside the lane boundary. stopped_vehicle_traffic_side
+  # (auto/left/right) puts the curb on that side of the travel direction; auto infers it per map from opposing lanes
+  stopped_vehicle_count: 0
+  stopped_vehicle_stop_line_clearance_m: 40.0
+  stopped_vehicle_branch_clearance_m: 20.0
+  stopped_vehicle_edge_margin_m: 0.3
+  stopped_vehicle_traffic_side: auto
   # Gigaflow dynamics randomization: per-step brownian pose buffeting (std in meters / degrees); 0 disables
   pose_noise_xy_m: 0.025
   pose_noise_yaw_deg: 0.25
