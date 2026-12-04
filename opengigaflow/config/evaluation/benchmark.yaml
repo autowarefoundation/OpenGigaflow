@@ -40,6 +40,7 @@ env:
   speed_limit_random_prob: 0.0
   stagger_first_episode: false
   scripted_pedestrian_ratio: 0.0
+  stopped_vehicle_count: 0  # a checkpoint's training count would change the benchmarks and abort the replay ones
 
 benchmarks:
   - name: selfplay

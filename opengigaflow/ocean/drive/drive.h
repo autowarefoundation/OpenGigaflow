@@ -127,6 +127,15 @@ struct SharedMapData {
 static struct SharedMapData **g_map_cache = NULL;
 static int g_map_cache_count = 0;
 
+typedef struct {
+    float x;
+    float y;
+    float z;
+    float heading;
+    float lane_width_m;
+    int lane_idx;
+} StoppedVehicleCandidate;
+
 struct Drive {
     float *observations;
     float *actions;
@@ -139,6 +148,15 @@ struct Drive {
     int cosim_partner_slots;       // gigaflow co-sim: static slots owned by the external sim (never spawned/stepped)
     int scripted_pedestrian_slots; // gigaflow: scripted pedestrians appended after the policy agents
     ScriptedPedestrian *pedestrians;
+    int stopped_vehicle_count;        // gigaflow: env-owned parked vehicles, re-placed on curb-side lanes every reset
+    int stopped_vehicle_traffic_side; // TRAFFIC_SIDE_*
+    bool stopped_vehicle_left_hand_traffic; // resolved per map: curb on the left of the travel direction
+    float stopped_vehicle_stop_line_clearance_m;
+    float stopped_vehicle_branch_clearance_m;
+    float stopped_vehicle_edge_margin_m;
+    int stopped_vehicle_first_agent_idx;
+    int stopped_vehicle_candidate_count;
+    StoppedVehicleCandidate *stopped_vehicle_candidates;
     int active_agent_count;
     int *active_agent_indices;
     int num_total_agents;
@@ -2393,6 +2411,306 @@ static bool check_spawn_offroad(Drive *env, Agent *tmp_agent, float edge_clearan
     return false;
 }
 
+// side_sign: +1 left of the travel direction, -1 right
+static bool stopped_vehicle_has_lane_beside(
+    Drive *env,
+    const StoppedVehicleCandidate *point,
+    float side_sign,
+    bool opposing_only,
+    float band_max_m,
+    float max_half_segment_m) {
+    float side_x = -side_sign * sinf(point->heading);
+    float side_y = side_sign * cosf(point->heading);
+    float band_min_m = STOPPED_VEHICLE_SIDE_BAND_MIN_WIDTHS * point->lane_width_m;
+    int search_cells
+        = (int) ceilf((band_max_m + STOPPED_VEHICLE_SIDE_BAND_HALF_LENGTH_M + max_half_segment_m) / GRID_CELL_SIZE);
+    int center_idx = get_grid_index(env, point->x, point->y);
+    if (center_idx == -1) {
+        return false;
+    }
+    int cols = env->grid_map->grid_cols;
+    int center_col = center_idx % cols;
+    int center_row = center_idx / cols;
+    int side = 2 * search_cells + 1;
+    for (int cell = 0; cell < side * side; cell++) {
+        int col = center_col + cell % side - search_cells;
+        int row = center_row + cell / side - search_cells;
+        if (col < 0 || col >= cols || row < 0 || row >= env->grid_map->grid_rows) {
+            continue;
+        }
+        int cell_idx = row * cols + col;
+        for (int k = 0; k < env->grid_map->cell_entities_count[cell_idx]; k++) {
+            GridMapEntity entity = env->grid_map->cells[cell_idx][k];
+            const RoadMapElement *road = &env->road_elements[entity.entity_idx];
+            if (entity.entity_idx == point->lane_idx || !is_road_lane(road->type)) {
+                continue;
+            }
+            int j = entity.geometry_idx;
+            if (opposing_only && cosf(road->headings[j] - point->heading) > STOPPED_VEHICLE_OPPOSING_MAX_COS) {
+                continue;
+            }
+            float segment_dx = road->x[j + 1] - road->x[j];
+            float segment_dy = road->y[j + 1] - road->y[j];
+            float segment_length_sq = segment_dx * segment_dx + segment_dy * segment_dy;
+            float t = segment_length_sq > 0.0f
+                ? ((point->x - road->x[j]) * segment_dx + (point->y - road->y[j]) * segment_dy) / segment_length_sq
+                : 0.0f;
+            t = fminf(fmaxf(t, 0.0f), 1.0f);
+            float rel_x = road->x[j] + t * segment_dx - point->x;
+            float rel_y = road->y[j] + t * segment_dy - point->y;
+            float lateral_m = rel_x * side_x + rel_y * side_y;
+            float longitudinal_m = rel_x * side_y - rel_y * side_x;
+            if (lateral_m >= band_min_m && lateral_m <= band_max_m
+                && fabsf(longitudinal_m) <= STOPPED_VEHICLE_SIDE_BAND_HALF_LENGTH_M) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void add_stopped_vehicle_candidates_on_lane(
+    Drive *env,
+    int lane_idx,
+    const float *branch_xy,
+    int branch_point_count,
+    float max_half_segment_m) {
+    const RoadMapElement *road = &env->road_elements[lane_idx];
+    float curb_sign = env->stopped_vehicle_left_hand_traffic ? 1.0f : -1.0f;
+    int point_count = (int) (road->length / STOPPED_VEHICLE_CANDIDATE_STEP_M);
+    int segment_idx = 0;
+    for (int k = 0; k < point_count; k++) {
+        float s_m = (k + 0.5f) * STOPPED_VEHICLE_CANDIDATE_STEP_M;
+        for (; segment_idx < road->segment_size - 2 && road->cum_lengths[segment_idx + 1] < s_m; segment_idx++) {
+        }
+        float segment_start_m = road->cum_lengths[segment_idx];
+        float segment_length_m = road->cum_lengths[segment_idx + 1] - segment_start_m;
+        float t = segment_length_m > 0.0f ? fminf(fmaxf((s_m - segment_start_m) / segment_length_m, 0.0f), 1.0f) : 0.0f;
+        StoppedVehicleCandidate point = {
+            .x = road->x[segment_idx] + t * (road->x[segment_idx + 1] - road->x[segment_idx]),
+            .y = road->y[segment_idx] + t * (road->y[segment_idx + 1] - road->y[segment_idx]),
+            .z = road->z[segment_idx] + t * (road->z[segment_idx + 1] - road->z[segment_idx]),
+            .heading = road->headings[segment_idx],
+            .lane_width_m = road->widths[segment_idx] + t * (road->widths[segment_idx + 1] - road->widths[segment_idx]),
+            .lane_idx = lane_idx,
+        };
+        bool near_stop_line = false;
+        for (int i = 0; i < env->num_traffic_elements && !near_stop_line; i++) {
+            const float *line = env->traffic_elements[i].stop_line;
+            near_stop_line = compute_point_to_segment_distance(point.x, point.y, line[0], line[1], line[3], line[4])
+                < env->stopped_vehicle_stop_line_clearance_m;
+        }
+        bool near_branch = false;
+        for (int i = 0; i < branch_point_count && !near_branch; i++) {
+            near_branch = compute_euclidean_distance(point.x, point.y, branch_xy[2 * i], branch_xy[2 * i + 1])
+                < env->stopped_vehicle_branch_clearance_m;
+        }
+        if (near_stop_line || near_branch
+            || stopped_vehicle_has_lane_beside(
+                env,
+                &point,
+                curb_sign,
+                false,
+                STOPPED_VEHICLE_SIDE_BAND_MAX_WIDTHS * point.lane_width_m,
+                max_half_segment_m)) {
+            continue;
+        }
+        env->stopped_vehicle_candidates[env->stopped_vehicle_candidate_count++] = point;
+    }
+}
+
+// Opposing lanes run on the left in right-hand traffic; the side holding more opposing lane points decides.
+static bool infer_left_hand_traffic(Drive *env, float max_half_segment_m) {
+    int opposing_on_left_count = 0;
+    int opposing_on_right_count = 0;
+    for (int i = 0; i < env->num_road_elements; i++) {
+        const RoadMapElement *road = &env->road_elements[i];
+        if (!is_drivable_road_lane(road->type) || road->segment_size < 2) {
+            continue;
+        }
+        for (int j = 0; j < road->segment_size - 1; j++) {
+            StoppedVehicleCandidate point = {
+                .x = road->x[j],
+                .y = road->y[j],
+                .z = road->z[j],
+                .heading = road->headings[j],
+                .lane_width_m = road->widths[j],
+                .lane_idx = i,
+            };
+            opposing_on_left_count += stopped_vehicle_has_lane_beside(
+                env,
+                &point,
+                1.0f,
+                true,
+                TRAFFIC_SIDE_OPPOSING_SEARCH_MAX_M,
+                max_half_segment_m);
+            opposing_on_right_count += stopped_vehicle_has_lane_beside(
+                env,
+                &point,
+                -1.0f,
+                true,
+                TRAFFIC_SIDE_OPPOSING_SEARCH_MAX_M,
+                max_half_segment_m);
+        }
+    }
+    if (opposing_on_left_count == opposing_on_right_count) {
+        raise_error_with_message(
+            ERROR_INVALID_ARGUMENT,
+            "map %s has %d lane points with opposing traffic on each side; set stopped_vehicle_traffic_side",
+            env->map_name,
+            opposing_on_left_count);
+    }
+    return opposing_on_right_count > opposing_on_left_count;
+}
+
+// Candidates: 1 m points on drivable lanes with no lane curbward of them, away from junctions.
+static void build_stopped_vehicle_candidates(Drive *env) {
+    env->stopped_vehicle_candidate_count = 0;
+    env->stopped_vehicle_candidates = NULL;
+    if (env->stopped_vehicle_count == 0) {
+        return;
+    }
+    unsigned char *is_junction_lane = (unsigned char *) calloc(env->num_road_elements, sizeof(unsigned char));
+    float *branch_xy = (float *) malloc(4 * (size_t) env->num_road_elements * sizeof(float));
+    if (is_junction_lane == NULL || branch_xy == NULL) {
+        raise_error_with_message(
+            ERROR_MEMORY_ALLOCATION,
+            "stopped-vehicle candidate scratch for map %s",
+            env->map_name);
+    }
+    for (int i = 0; i < env->num_traffic_elements; i++) {
+        const TrafficControlElement *traffic = &env->traffic_elements[i];
+        for (int k = 0; k < traffic->num_controlled_lanes; k++) {
+            int lane_idx = traffic->controlled_lanes[k];
+            if (lane_idx < 0 || lane_idx >= env->num_road_elements) {
+                raise_error_with_message(
+                    ERROR_INVALID_ARGUMENT,
+                    "traffic control %d references lane %d outside map %s",
+                    i,
+                    lane_idx,
+                    env->map_name);
+            }
+            is_junction_lane[lane_idx] = 1;
+        }
+    }
+    int branch_point_count = 0;
+    int max_candidate_count = 0;
+    float max_half_segment_m = 0.0f;
+    for (int i = 0; i < env->num_road_elements; i++) {
+        const RoadMapElement *road = &env->road_elements[i];
+        if (!is_road_lane(road->type) || road->segment_size < 2) {
+            continue;
+        }
+        int last = road->segment_size - 1;
+        if (road->num_exits >= 2) {
+            branch_xy[2 * branch_point_count] = road->x[last];
+            branch_xy[2 * branch_point_count++ + 1] = road->y[last];
+        }
+        if (road->num_entries >= 2) {
+            branch_xy[2 * branch_point_count] = road->x[0];
+            branch_xy[2 * branch_point_count++ + 1] = road->y[0];
+        }
+        for (int j = 0; j < last; j++) {
+            max_half_segment_m = fmaxf(
+                max_half_segment_m,
+                0.5f * compute_euclidean_distance(road->x[j], road->y[j], road->x[j + 1], road->y[j + 1]));
+        }
+        if (!is_drivable_road_lane(road->type)) {
+            continue;
+        }
+        // Lane lengths come from the map file and size the candidate buffer: reject what would undersize it.
+        if (!(road->length >= 0.0f && road->length <= STOPPED_VEHICLE_MAX_LANE_LENGTH_M)) {
+            raise_error_with_message(
+                ERROR_INVALID_ARGUMENT,
+                "lane %d of map %s has length %f outside [0, %.0f] m",
+                i,
+                env->map_name,
+                road->length,
+                STOPPED_VEHICLE_MAX_LANE_LENGTH_M);
+        }
+        max_candidate_count += (int) (road->length / STOPPED_VEHICLE_CANDIDATE_STEP_M);
+        if (max_candidate_count > STOPPED_VEHICLE_MAX_CANDIDATE_COUNT) {
+            raise_error_with_message(
+                ERROR_INVALID_ARGUMENT,
+                "map %s has more than %d stopped-vehicle candidate points",
+                env->map_name,
+                STOPPED_VEHICLE_MAX_CANDIDATE_COUNT);
+        }
+    }
+    env->stopped_vehicle_left_hand_traffic = env->stopped_vehicle_traffic_side == TRAFFIC_SIDE_LEFT;
+    if (env->stopped_vehicle_traffic_side == TRAFFIC_SIDE_AUTO) {
+        env->stopped_vehicle_left_hand_traffic = infer_left_hand_traffic(env, max_half_segment_m);
+    }
+    env->stopped_vehicle_candidates = (StoppedVehicleCandidate *) malloc(
+        (max_candidate_count > 0 ? max_candidate_count : 1) * sizeof(StoppedVehicleCandidate));
+    if (env->stopped_vehicle_candidates == NULL) {
+        raise_error_with_message(ERROR_MEMORY_ALLOCATION, "stopped-vehicle candidates for map %s", env->map_name);
+    }
+    for (int i = 0; i < env->num_road_elements; i++) {
+        const RoadMapElement *road = &env->road_elements[i];
+        if (!is_drivable_road_lane(road->type) || road->segment_size < 2 || is_junction_lane[i]) {
+            continue;
+        }
+        add_stopped_vehicle_candidates_on_lane(env, i, branch_xy, branch_point_count, max_half_segment_m);
+    }
+    free(is_junction_lane);
+    free(branch_xy);
+    if (env->stopped_vehicle_candidate_count == 0) {
+        raise_error_with_message(
+            ERROR_INVALID_ARGUMENT,
+            "stopped_vehicle_count > 0 but map %s has no stopped-vehicle candidates",
+            env->map_name);
+    }
+}
+
+// Parked boxes keep SPAWN_CLEARANCE_M from each other and from already-valid agents; unplaceable slots stay invalid.
+static void place_stopped_vehicles(Drive *env) {
+    if (env->stopped_vehicle_count == 0) {
+        return;
+    }
+    int first_idx = env->stopped_vehicle_first_agent_idx;
+    for (int k = 0; k < env->stopped_vehicle_count; k++) {
+        invalidate_agent(&env->agents[first_idx + k]);
+    }
+    for (int k = 0; k < env->stopped_vehicle_count; k++) {
+        Agent *vehicle = &env->agents[first_idx + k];
+        for (int attempt = 0; attempt < STOPPED_VEHICLE_PLACEMENT_ATTEMPTS; attempt++) {
+            const StoppedVehicleCandidate *point
+                = &env->stopped_vehicle_candidates[rng_below(&env->rng_state, env->stopped_vehicle_candidate_count)];
+            float length_m
+                = sample_uniform(&env->rng_state, STOPPED_VEHICLE_MIN_LENGTH_M, STOPPED_VEHICLE_MAX_LENGTH_M);
+            float width_m = sample_uniform(&env->rng_state, STOPPED_VEHICLE_MIN_WIDTH_M, STOPPED_VEHICLE_MAX_WIDTH_M);
+            float curb_offset_m = (env->stopped_vehicle_left_hand_traffic ? 1.0f : -1.0f)
+                * fmaxf(0.0f, 0.5f * point->lane_width_m - 0.5f * width_m - env->stopped_vehicle_edge_margin_m);
+            Agent placed = *vehicle;
+            placed.sim_x = point->x - sinf(point->heading) * curb_offset_m;
+            placed.sim_y = point->y + cosf(point->heading) * curb_offset_m;
+            placed.sim_z = point->z;
+            placed.sim_heading = point->heading;
+            placed.cos_heading = cosf(point->heading);
+            placed.sin_heading = sinf(point->heading);
+            placed.sim_length = length_m;
+            placed.sim_width = width_m;
+            placed.sim_height = STOPPED_VEHICLE_HEIGHT_M;
+            placed.wheelbase = 0.6f * length_m;
+            update_agent_radius(&placed);
+            copy_pose_to_prev(&placed);
+            if (check_spawn_collision(env, &placed)) {
+                continue;
+            }
+            placed.sim_valid = 1;
+            placed.current_lane_idx = point->lane_idx;
+            placed.seconds_stopped = MAX_STOPPED_SECONDS; // parked long before the episode starts
+            *vehicle = placed;
+            break;
+        }
+    }
+}
+
+// ========================================
+// Scripted Pedestrians
+// ========================================
+
 // Ray from (qx, qy) along the unit direction against segment AB; t_out = ray distance of the crossing.
 static bool ray_hits_segment(
     float qx,
@@ -3160,7 +3478,7 @@ void set_active_agents(Drive *env) {
         int num_agents_to_create = env->num_controllable_agents;
         int partner_slots = env->cosim_partner_slots;
         int pedestrian_slots = env->scripted_pedestrian_slots;
-        int static_slots = partner_slots + pedestrian_slots;
+        int static_slots = partner_slots + pedestrian_slots + env->stopped_vehicle_count;
 
         // the bin's logged agents are not used
         for (int i = 0; i < env->num_total_agents; i++) {
@@ -3215,6 +3533,16 @@ void set_active_agents(Drive *env) {
             env->pedestrians[k].agent_idx = pedestrian_idx;
         }
         reset_scripted_pedestrians(env);
+        env->stopped_vehicle_first_agent_idx = num_agents_to_create + partner_slots + pedestrian_slots;
+        for (int k = 0; k < env->stopped_vehicle_count; k++) {
+            int stopped_idx = env->stopped_vehicle_first_agent_idx + k;
+            Agent *stopped_vehicle = &env->agents[stopped_idx];
+            stopped_vehicle->id = stopped_idx;
+            stopped_vehicle->type = VEHICLE;
+            stopped_vehicle->controller = CONTROLLER_STATIC;
+            invalidate_agent(stopped_vehicle);
+            env->static_agent_indices[partner_slots + pedestrian_slots + k] = stopped_idx;
+        }
         env->static_agent_count = static_slots;
 
         for (int i = 0; i < num_agents_to_create; i++) {
@@ -3478,12 +3806,14 @@ int init(Drive *env) {
         }
         generate_traffic_light_states(env);
     }
+    build_stopped_vehicle_candidates(env);
     set_active_agents(env);
     env->logs_capacity = env->active_agent_count;
     if (env->simulation_mode == SIMULATION_MODE_REPLAY) {
         remove_bad_trajectories(env);
     }
     set_start_position(env);
+    place_stopped_vehicles(env);
     env->logs = (Log *) calloc(env->active_agent_count, sizeof(Log));
 
     for (int i = 0; i < env->active_agent_count; i++) {
@@ -3509,6 +3839,7 @@ void c_close(Drive *env) {
     free(env->static_agent_indices);
     free(env->expert_static_agent_indices);
     free(env->pedestrians);
+    free(env->stopped_vehicle_candidates);
     free_loaded_map_data(env);
 }
 
@@ -5035,6 +5366,7 @@ void c_reset(Drive *env) {
             invalidate_agent(&env->agents[env->active_agent_indices[x]]);
         }
         reset_scripted_pedestrians(env);
+        place_stopped_vehicles(env);
         int num_reset = 0;
         for (int x = 0; x < env->active_agent_count; x++) {
             int agent_idx = env->active_agent_indices[x];

@@ -20,6 +20,7 @@ UNIT_SRCS := \
 	test_drive_idm.c \
 	test_drive_pdm.c \
 	test_drive_speed_limits.c \
+	test_drive_stopped_vehicles.c \
 	test_drive_cosim_setters.c \
 	test_drive_pedestrians.c \
 	test_drive_env_smoke.c

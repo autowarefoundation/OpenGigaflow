@@ -46,6 +46,7 @@ CLEAN_EVAL_OVERRIDES = {
     "speed_limit_random_prob": 0.0,
     "stagger_first_episode": False,
     "scripted_pedestrian_ratio": 0.0,
+    "stopped_vehicle_count": 0,  # cosim_partner_slots excludes parked vehicles; such a checkpoint must still load
 }
 
 

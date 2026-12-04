@@ -84,6 +84,11 @@ class Drive(opengigaflow.VecEnv):
         cosim_partner_slots=0,
         cosim_eval_semantics=False,
         scripted_pedestrian_ratio=0.0,
+        stopped_vehicle_count=0,
+        stopped_vehicle_stop_line_clearance_m=40.0,
+        stopped_vehicle_branch_clearance_m=20.0,
+        stopped_vehicle_edge_margin_m=0.3,
+        stopped_vehicle_traffic_side="auto",
         simulation_mode="gigaflow",
         termination_mode=False,
         inactive_agent_threshold=0.4,
@@ -292,6 +297,20 @@ class Drive(opengigaflow.VecEnv):
             raise ValueError(f"scripted_pedestrian_ratio must be finite and >= 0. Got: {scripted_pedestrian_ratio}")
         if self.scripted_pedestrian_ratio > 0.0 and (simulation_mode != "gigaflow" or self.cosim_partner_slots > 0):
             raise ValueError("scripted_pedestrian_ratio > 0 needs gigaflow simulation_mode without cosim_partner_slots")
+        # Parked vehicles per env, re-placed on curb-side lanes away from junctions at every reset.
+        self.stopped_vehicle_count = int(stopped_vehicle_count)
+        if self.stopped_vehicle_count < 0:
+            raise ValueError(f"stopped_vehicle_count must be >= 0. Got: {stopped_vehicle_count}")
+        if self.stopped_vehicle_count > 0 and (simulation_mode != "gigaflow" or self.cosim_partner_slots > 0):
+            raise ValueError("stopped_vehicle_count needs gigaflow simulation_mode without cosim_partner_slots")
+        self.stopped_vehicle_stop_line_clearance_m = float(stopped_vehicle_stop_line_clearance_m)
+        self.stopped_vehicle_branch_clearance_m = float(stopped_vehicle_branch_clearance_m)
+        self.stopped_vehicle_edge_margin_m = float(stopped_vehicle_edge_margin_m)
+        self.stopped_vehicle_traffic_side = {
+            "auto": binding.TRAFFIC_SIDE_AUTO,
+            "left": binding.TRAFFIC_SIDE_LEFT,
+            "right": binding.TRAFFIC_SIDE_RIGHT,
+        }[stopped_vehicle_traffic_side]
         if goal_source == "external" and simulation_mode != "gigaflow":
             raise ValueError("goal_source 'external' is only supported in gigaflow simulation_mode (co-sim)")
         self.pdm_horizon_s = float(pdm_horizon_s)
@@ -587,6 +606,11 @@ class Drive(opengigaflow.VecEnv):
             "cosim_partner_slots": self.cosim_partner_slots,
             "cosim_eval_semantics": self.cosim_eval_semantics,
             "scripted_pedestrian_slots": self._scripted_pedestrian_slots(max_agents),
+            "stopped_vehicle_count": self.stopped_vehicle_count,
+            "stopped_vehicle_stop_line_clearance_m": self.stopped_vehicle_stop_line_clearance_m,
+            "stopped_vehicle_branch_clearance_m": self.stopped_vehicle_branch_clearance_m,
+            "stopped_vehicle_edge_margin_m": self.stopped_vehicle_edge_margin_m,
+            "stopped_vehicle_traffic_side": self.stopped_vehicle_traffic_side,
             "init_step": self.init_step,
             "init_step_min_horizon": self.init_step_min_horizon,
             "stagger_first_episode": self.stagger_first_episode,

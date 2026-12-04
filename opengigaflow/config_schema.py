@@ -130,6 +130,12 @@ class GoalRegen(Enum):
     rolling = 1
 
 
+class TrafficSide(Enum):
+    auto = 0
+    left = 1
+    right = 2
+
+
 class GoalSource(Enum):
     route = 0
     map = 1
@@ -190,6 +196,11 @@ class DriveEnvConfig:
     conditioning_speed_scale: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     spawn_lateral_offset_max_frac: float = _constrained_field(PROBABILITY_CONSTRAINT)
     spawn_heading_max_deg: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
+    stopped_vehicle_count: int = _constrained_field(NONNEGATIVE_INT_CONSTRAINT)
+    stopped_vehicle_stop_line_clearance_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
+    stopped_vehicle_branch_clearance_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
+    stopped_vehicle_edge_margin_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
+    stopped_vehicle_traffic_side: TrafficSide = MISSING
     pose_noise_xy_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     pose_noise_yaw_deg: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     speed_limit_random_prob: float = _constrained_field(PROBABILITY_CONSTRAINT)
