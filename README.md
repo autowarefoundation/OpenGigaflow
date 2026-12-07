@@ -158,7 +158,8 @@ python scripts/parallel_eval.py selfplay --num-gpus 8 \
 
 `vec.num_envs` is the number of environment workers per GPU (default 128, the training value), each with room for
 `eval.num_agents` agents (default 256). On a laptop or a CPU-only machine lower both, e.g. `vec.num_envs=2
-eval.num_agents=50` (about 20 minutes for `selfplay_fast` on a 10-core laptop CPU). The multi-node SLURM version is
+eval.num_agents=50` (about 20 minutes for `selfplay_fast` on a 10-core laptop CPU). On a GPU older than compute
+capability 8.0 (before the RTX 30 series) add `policy.fused_slot_encoder=false`. The multi-node SLURM version is
 `scripts/slurm/eval_selfplay.sh`. Benchmark definitions, filtered replays and the output layout are described in
 [docs/evaluation.md](docs/evaluation.md).
 
