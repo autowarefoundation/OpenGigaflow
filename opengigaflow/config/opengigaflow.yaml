@@ -24,6 +24,10 @@ env:
   # GIGAFLOW-specific: minimum/maximum number of agents per environment
   min_agents_per_env: 1
   max_agents_per_env: 150
+  # GIGAFLOW-specific: > 0 sizes each env by its map, drivable lane km times a density drawn from [min, max],
+  # within [min_agents_per_env, max_agents_per_env]; 0 draws the agent count from that range instead
+  min_agents_per_lane_km: 0.0
+  max_agents_per_lane_km: 0.0
   # Time delta between steps in seconds
   dt: 0.3
   # Base forward speed cap

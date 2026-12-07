@@ -6,10 +6,12 @@ static PyObject *map_cache_preload_py(PyObject *self __attribute__((unused)), Py
 static PyObject *map_cache_release_py(PyObject *self __attribute__((unused)), PyObject *args, PyObject *kwargs);
 
 static PyObject *boundary_flow_py(PyObject *self, PyObject *args);
+static PyObject *map_drivable_lane_km_py(PyObject *self, PyObject *args);
 
 // clang-format off
 #define MY_METHODS \
     {"vec_boundary_flow", boundary_flow_py, METH_VARARGS, "Get current policy fleet and exit counters."}, \
+    {"map_drivable_lane_km", map_drivable_lane_km_py, METH_VARARGS, "Total drivable lane length of a map, km."}, \
     {"map_cache_preload", (PyCFunction) map_cache_preload_py, METH_VARARGS | METH_KEYWORDS, \
      "Build and retain configured map geometry for forked workers."}, \
     {"map_cache_release", (PyCFunction) map_cache_release_py, METH_VARARGS | METH_KEYWORDS, \
@@ -36,8 +38,20 @@ static PyObject *boundary_flow_py(PyObject *self __attribute__((unused)), PyObje
             regen_failures += (long) env->logs[i].goal_regen_failures;
         }
     }
-    return Py_BuildValue("{s:l,s:l,s:l,s:l,s:l,s:l}", "active", active, "waiting", waiting, "exits", exits,
-                         "respawns", respawns, "wait_steps", wait_steps, "goal_regen_failures", regen_failures);
+    return Py_BuildValue(
+        "{s:l,s:l,s:l,s:l,s:l,s:l}",
+        "active",
+        active,
+        "waiting",
+        waiting,
+        "exits",
+        exits,
+        "respawns",
+        respawns,
+        "wait_steps",
+        wait_steps,
+        "goal_regen_failures",
+        regen_failures);
 }
 
 // Seeds are 63-bit non-negative so they survive int64 round-trips (numpy, pandas, CSV).
@@ -228,6 +242,59 @@ static void free_probe_env(Drive *env) {
     free(env);
 }
 
+static PyObject *map_drivable_lane_km_py(PyObject *self __attribute__((unused)), PyObject *args) {
+    const char *map_file;
+    if (!PyArg_ParseTuple(args, "s", &map_file)) {
+        return NULL;
+    }
+    Drive *env = calloc(1, sizeof(Drive));
+    if (env == NULL) {
+        return PyErr_NoMemory();
+    }
+    env->simulation_mode = SIMULATION_MODE_GIGAFLOW;
+    if (load_map_binary(map_file, env) != 0) {
+        free_probe_env(env);
+        PyErr_Format(PyExc_RuntimeError, "Failed to load map binary: %s", map_file);
+        return NULL;
+    }
+    double lane_length_m = 0.0;
+    for (int i = 0; i < env->num_road_elements; i++) {
+        if (is_drivable_road_lane(env->road_elements[i].type)) {
+            lane_length_m += env->road_elements[i].length;
+        }
+    }
+    free_probe_env(env);
+    return PyFloat_FromDouble(lane_length_m / METERS_PER_KM);
+}
+
+// Agents of an env on map_id: its drivable lane km times a density from [min, max], within the per-env bounds.
+static int agents_for_lane_density(
+    Rng *rng,
+    PyObject *map_lane_km,
+    int map_id,
+    float min_agents_per_lane_km,
+    float max_agents_per_lane_km,
+    int min_agents_per_env,
+    int max_agents_per_env) {
+    double lane_km = PyFloat_AsDouble(PyList_GetItem(map_lane_km, map_id));
+    float density = min_agents_per_lane_km + rng_uniform_f32(rng) * (max_agents_per_lane_km - min_agents_per_lane_km);
+    int count = (int) lround(density * lane_km);
+    if (count < min_agents_per_env) {
+        return min_agents_per_env;
+    }
+    return count > max_agents_per_env ? max_agents_per_env : count;
+}
+
+static int append_long(PyObject *list, long value) {
+    PyObject *item = PyLong_FromLong(value);
+    if (item == NULL) {
+        return -1;
+    }
+    int status = PyList_Append(list, item);
+    Py_DECREF(item);
+    return status;
+}
+
 static PyObject *my_shared(PyObject *self, PyObject *args, PyObject *kwargs) {
     PyObject *map_files = PyDict_GetItemString(kwargs, "map_files");
     if (!map_files || !PyList_Check(map_files)) {
@@ -253,8 +320,18 @@ static PyObject *my_shared(PyObject *self, PyObject *args, PyObject *kwargs) {
     }
     int min_agents_per_env = unpack(kwargs, "min_agents_per_env");
     int max_agents_per_env = unpack(kwargs, "max_agents_per_env");
+    float min_agents_per_lane_km = (float) unpack(kwargs, "min_agents_per_lane_km");
+    float max_agents_per_lane_km = (float) unpack(kwargs, "max_agents_per_lane_km");
     int num_eval_scenarios = unpack(kwargs, "num_eval_scenarios");
     if (PyErr_Occurred()) {
+        return NULL;
+    }
+    PyObject *map_lane_km = PyDict_GetItemString(kwargs, "map_lane_km");
+    int use_lane_density = map_lane_km != NULL && map_lane_km != Py_None;
+    if (use_lane_density
+        && (!PyList_Check(map_lane_km) || PyList_Size(map_lane_km) != num_maps || min_agents_per_lane_km <= 0.0f
+            || min_agents_per_lane_km > max_agents_per_lane_km)) {
+        PyErr_SetString(PyExc_ValueError, "map_lane_km needs one entry per map and 0 < min <= max agents per lane km");
         return NULL;
     }
     PyObject *eval_map_indices = PyDict_GetItemString(kwargs, "eval_map_indices");
@@ -294,6 +371,57 @@ static PyObject *my_shared(PyObject *self, PyObject *args, PyObject *kwargs) {
 
     Rng shared_rng;
     rng_seed(&shared_rng, seed);
+
+    if (simulation_mode == SIMULATION_MODE_GIGAFLOW && use_lane_density) {
+        int environment_limit = eval_mode || eval_training_render ? eval_target_count : num_agents;
+        PyObject *agent_offsets = PyList_New(0);
+        PyObject *map_ids = PyList_New(0);
+        if (agent_offsets == NULL || map_ids == NULL) {
+            Py_XDECREF(agent_offsets);
+            Py_XDECREF(map_ids);
+            return NULL;
+        }
+        int remaining = num_agents;
+        int env_count = 0;
+        int offset = 0;
+        while (remaining > 0 && env_count < environment_limit) {
+            int map_id;
+            if (eval_mode) {
+                map_id = use_eval_map_indices ? (int) PyLong_AsLong(PyList_GetItem(eval_map_indices, env_count))
+                                              : (s_map_counter + env_count) % num_maps;
+            } else {
+                map_id = rng_below(&shared_rng, num_maps);
+            }
+            int count = agents_for_lane_density(
+                &shared_rng,
+                map_lane_km,
+                map_id,
+                min_agents_per_lane_km,
+                max_agents_per_lane_km,
+                min_agents_per_env,
+                max_agents_per_env);
+            if (count > remaining) {
+                if (eval_mode) {
+                    break;
+                }
+                count = remaining;
+            }
+            if (append_long(agent_offsets, offset) != 0 || append_long(map_ids, map_id) != 0) {
+                Py_DECREF(agent_offsets);
+                Py_DECREF(map_ids);
+                return NULL;
+            }
+            offset += count;
+            remaining -= count;
+            env_count++;
+        }
+        if (append_long(agent_offsets, offset) != 0) {
+            Py_DECREF(agent_offsets);
+            Py_DECREF(map_ids);
+            return NULL;
+        }
+        return Py_BuildValue("(NNii)", agent_offsets, map_ids, env_count, env_count);
+    }
 
     if (simulation_mode == SIMULATION_MODE_GIGAFLOW) {
         int environment_limit = eval_mode || eval_training_render ? eval_target_count : num_agents;
