@@ -2132,7 +2132,8 @@ static void add_log(Drive *env) {
         if (env->compute_eval_metrics) {
             float episode_duration_s = env->logs[i].episode_length * env->dt;
             float reference_progress_distance = fmaxf(PROGRESS_REFERENCE_SPEED_MPS * episode_duration_s, 1.0f);
-            env->logs[i].progress_ratio = (env->logs[i].total_distance_travelled + agent->distance_since_spawn) / reference_progress_distance;
+            env->logs[i].progress_ratio
+                = (env->logs[i].total_distance_travelled + agent->distance_since_spawn) / reference_progress_distance;
             env->logs[i].comfort_score = calculate_duration_scaled_violation_score(
                 env->logs[i].comfort_violation_window_count,
                 env->logs[i].episode_length,
@@ -3242,8 +3243,20 @@ static bool spawn_agent(Drive *env, int agent_idx, int num_agents) {
             float inset = 0.5f * spawn_length + SPAWN_CLEARANCE_M;
             int landed_lane, cursor;
             float lane_s;
-            if (!route_point_at_distance(env, &start_lane_idx, 1, 0, 0.0f, inset,
-                                         &spawn_x, &spawn_y, &spawn_z, &landed_lane, &cursor, &lane_s, &spawn_heading)) {
+            if (!route_point_at_distance(
+                    env,
+                    &start_lane_idx,
+                    1,
+                    0,
+                    0.0f,
+                    inset,
+                    &spawn_x,
+                    &spawn_y,
+                    &spawn_z,
+                    &landed_lane,
+                    &cursor,
+                    &lane_s,
+                    &spawn_heading)) {
                 continue;
             }
         } else {
@@ -3256,10 +3269,10 @@ static bool spawn_agent(Drive *env, int agent_idx, int num_agents) {
             int vertex = segment.geometry_idx;
             float lane_heading = start_lane->headings[vertex];
             float half_lane_width_m = 0.5f * start_lane->widths[vertex];
-            float lateral_offset_m = env->spawn_lateral_offset_max_frac * half_lane_width_m
-                * sample_uniform(&env->rng_state, -1.0f, 1.0f);
-            float heading_offset_rad = env->spawn_heading_max_deg * (float) M_PI / 180.0f
-                * sample_uniform(&env->rng_state, -1.0f, 1.0f);
+            float lateral_offset_m
+                = env->spawn_lateral_offset_max_frac * half_lane_width_m * sample_uniform(&env->rng_state, -1.0f, 1.0f);
+            float heading_offset_rad
+                = env->spawn_heading_max_deg * (float) M_PI / 180.0f * sample_uniform(&env->rng_state, -1.0f, 1.0f);
             spawn_x = start_lane->x[vertex] - sinf(lane_heading) * lateral_offset_m;
             spawn_y = start_lane->y[vertex] + cosf(lane_heading) * lateral_offset_m;
             spawn_z = start_lane->z[vertex];
@@ -4613,7 +4626,8 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
     if (cell_idx == -1 && crossing_exit) {
         const RoadMapElement *lane = &env->road_elements[agent->route[agent->route_length - 1]];
         int end = lane->segment_size - 1;
-        cell_idx = get_grid_index(env, 0.5f * (lane->x[end - 1] + lane->x[end]), 0.5f * (lane->y[end - 1] + lane->y[end]));
+        cell_idx
+            = get_grid_index(env, 0.5f * (lane->x[end - 1] + lane->x[end]), 0.5f * (lane->y[end - 1] + lane->y[end]));
     }
     if (cell_idx == -1) {
         agent->metrics_array[OFFROAD_IDX] = 1.0f; // off the map grid counts as offroad
@@ -4730,8 +4744,10 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
         agent->current_goal_idx = agent->goal_count;
         agent->metrics_array[REACHED_GOAL_IDX] = 1.0f;
         agent_log->num_goals_reached += 1;
-    } else if (!final_exit_target && agent->current_goal_idx < agent->goal_count && distance_to_goal < agent->reward_coefs[REWARD_COEF_GOAL_RADIUS]
-        && goal_z_dist < Z_BUFFER && !final_goal_too_fast) {
+    } else if (
+        !final_exit_target && agent->current_goal_idx < agent->goal_count
+        && distance_to_goal < agent->reward_coefs[REWARD_COEF_GOAL_RADIUS] && goal_z_dist < Z_BUFFER
+        && !final_goal_too_fast) {
         agent->metrics_array[REACHED_GOAL_IDX] = 1.0f;
         agent_log->num_goals_reached += 1;
         agent->current_goal_idx++;
@@ -5711,7 +5727,8 @@ void c_step(Drive *env) {
         int agent_idx = env->active_agent_indices[i];
         Agent *agent = &env->agents[agent_idx];
         // stopped and removed agents skipped compute_metrics above, so their goal flag is from an earlier step
-        if (agent->stopped || agent->removed || agent->has_exit_goal || agent->metrics_array[REACHED_GOAL_IDX] == 0.0f) {
+        if (agent->stopped || agent->removed || agent->has_exit_goal
+            || agent->metrics_array[REACHED_GOAL_IDX] == 0.0f) {
             continue;
         }
         if (env->goal_source == GOAL_SOURCE_GT || env->goal_source == GOAL_SOURCE_GT_MAP

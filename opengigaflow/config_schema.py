@@ -190,6 +190,8 @@ class DriveEnvConfig:
     num_agents: int = _constrained_field(POSITIVE_INT_CONSTRAINT)
     min_agents_per_env: int = _constrained_field(POSITIVE_INT_CONSTRAINT)
     max_agents_per_env: int = _constrained_field(POSITIVE_INT_CONSTRAINT)
+    min_agents_per_lane_km: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
+    max_agents_per_lane_km: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     dt: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     base_max_speed_mps: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     max_speed_mps: float | None = _constrained_field(POSITIVE_NUMBER_CONSTRAINT, default=None)
@@ -509,6 +511,12 @@ def _validate_cross_field_constraints(config, context):
         _raise_config_error(context, "env.min_agents_per_env", "must not exceed env.max_agents_per_env")
     if env["num_agents"] < env["min_agents_per_env"]:
         _raise_config_error(context, "env.num_agents", "must be at least env.min_agents_per_env")
+    if env["min_agents_per_lane_km"] > env["max_agents_per_lane_km"]:
+        _raise_config_error(context, "env.min_agents_per_lane_km", "must not exceed env.max_agents_per_lane_km")
+    if (env["min_agents_per_lane_km"] == 0.0) != (env["max_agents_per_lane_km"] == 0.0):
+        _raise_config_error(
+            context, "env.min_agents_per_lane_km", "and env.max_agents_per_lane_km must both be 0 or both > 0"
+        )
     if env["init_step"] >= env["scenario_length"]:
         _raise_config_error(context, "env.init_step", "must be smaller than env.scenario_length")
     if env["min_goal_spacing"] > env["max_goal_spacing"]:

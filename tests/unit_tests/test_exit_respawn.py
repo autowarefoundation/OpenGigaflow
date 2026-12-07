@@ -231,7 +231,7 @@ def test_score_follows_the_slot_across_exits(open_road, ending, expected_exits, 
         if ending == "collision_after_two":
             place(env, 0, 18)
             place(env, 1, 18)
-        row, = env.step(actions)[-1]
+        (row,) = env.step(actions)[-1]
         assert row["n"] == 2
         assert row["boundary_exits"] == expected_exits
         assert row["boundary_respawns"] == expected_respawns

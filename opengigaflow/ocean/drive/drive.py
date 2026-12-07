@@ -82,6 +82,8 @@ class Drive(opengigaflow.VecEnv):
         num_agents=512,
         min_agents_per_env=32,
         max_agents_per_env=64,
+        min_agents_per_lane_km=0.0,
+        max_agents_per_lane_km=0.0,
         cosim_partner_slots=0,
         cosim_eval_semantics=False,
         scripted_pedestrian_ratio=0.0,
@@ -289,6 +291,14 @@ class Drive(opengigaflow.VecEnv):
         self.rng = np.random.default_rng(seed)
         self.min_agents_per_env = min_agents_per_env
         self.max_agents_per_env = max_agents_per_env
+        if not 0.0 <= min_agents_per_lane_km <= max_agents_per_lane_km or (min_agents_per_lane_km == 0.0) != (
+            max_agents_per_lane_km == 0.0
+        ):
+            raise ValueError("agents per lane km must be both 0 or satisfy 0 < min <= max")
+        if min_agents_per_lane_km > 0.0 and simulation_mode != "gigaflow":
+            raise ValueError("agents per lane km requires gigaflow simulation")
+        self.min_agents_per_lane_km = float(min_agents_per_lane_km)
+        self.max_agents_per_lane_km = float(max_agents_per_lane_km)
         # Co-sim: static agent slots per env owned by the external simulator (never spawned or stepped).
         self.cosim_partner_slots = int(cosim_partner_slots)
         if self.cosim_partner_slots < 0:
@@ -439,6 +449,9 @@ class Drive(opengigaflow.VecEnv):
             self.map_files = cache_domain_map_files(self.map_files[:num_maps], cache_domain_share)
             num_maps = len(self.map_files)
             self.num_maps = num_maps
+        self.map_lane_km = None
+        if self.min_agents_per_lane_km > 0.0:
+            self.map_lane_km = [binding.map_drivable_lane_km(path) for path in self.map_files[: self.num_maps]]
 
         self.simulation_mode = {
             "gigaflow": binding.SIMULATION_MODE_GIGAFLOW,
@@ -503,6 +516,9 @@ class Drive(opengigaflow.VecEnv):
             seed=self.random_seed,
             min_agents_per_env=self.min_agents_per_env,
             max_agents_per_env=self.max_agents_per_env,
+            min_agents_per_lane_km=self.min_agents_per_lane_km,
+            max_agents_per_lane_km=self.max_agents_per_lane_km,
+            map_lane_km=self.map_lane_km,
             num_eval_scenarios=self.current_num_eval_scenarios,
             eval_map_indices=None if self.eval_map_indices is None else self.eval_map_indices[pair_start:],
         )
