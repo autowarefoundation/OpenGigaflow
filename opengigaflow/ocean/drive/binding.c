@@ -5,8 +5,11 @@
 static PyObject *map_cache_preload_py(PyObject *self __attribute__((unused)), PyObject *args, PyObject *kwargs);
 static PyObject *map_cache_release_py(PyObject *self __attribute__((unused)), PyObject *args, PyObject *kwargs);
 
+static PyObject *boundary_flow_py(PyObject *self, PyObject *args);
+
 // clang-format off
 #define MY_METHODS \
+    {"vec_boundary_flow", boundary_flow_py, METH_VARARGS, "Get current policy fleet and exit counters."}, \
     {"map_cache_preload", (PyCFunction) map_cache_preload_py, METH_VARARGS | METH_KEYWORDS, \
      "Build and retain configured map geometry for forked workers."}, \
     {"map_cache_release", (PyCFunction) map_cache_release_py, METH_VARARGS | METH_KEYWORDS, \
@@ -14,6 +17,28 @@ static PyObject *map_cache_release_py(PyObject *self __attribute__((unused)), Py
 // clang-format on
 
 #include "../env_binding.h"
+
+static PyObject *boundary_flow_py(PyObject *self __attribute__((unused)), PyObject *args) {
+    VecEnv *vec = unpack_vecenv(args);
+    if (!vec) {
+        return NULL;
+    }
+    long active = 0, waiting = 0, exits = 0, respawns = 0, wait_steps = 0, regen_failures = 0;
+    for (int v = 0; v < vec->num_envs; v++) {
+        Drive *env = vec->envs[v];
+        for (int i = 0; i < env->active_agent_count; i++) {
+            Agent *agent = &env->agents[env->active_agent_indices[i]];
+            active += agent->sim_valid && !agent->removed && !agent->stopped;
+            waiting += agent->awaiting_entry;
+            exits += (long) env->logs[i].boundary_exits;
+            respawns += (long) env->logs[i].boundary_respawns;
+            wait_steps += (long) env->logs[i].boundary_wait_steps;
+            regen_failures += (long) env->logs[i].goal_regen_failures;
+        }
+    }
+    return Py_BuildValue("{s:l,s:l,s:l,s:l,s:l,s:l}", "active", active, "waiting", waiting, "exits", exits,
+                         "respawns", respawns, "wait_steps", wait_steps, "goal_regen_failures", regen_failures);
+}
 
 // Seeds are 63-bit non-negative so they survive int64 round-trips (numpy, pandas, CSV).
 static int unpack_seed(PyObject *kwargs, uint64_t *seed_out) {
@@ -368,7 +393,12 @@ static PyObject *my_shared(PyObject *self, PyObject *args, PyObject *kwargs) {
             return NULL;
         }
 
-        set_active_agents(env);
+        if (set_active_agents(env) != 0) {
+            free_probe_env(env);
+            Py_DECREF(agent_offsets);
+            Py_DECREF(map_ids);
+            return PyErr_NoMemory();
+        }
         int active_agent_count = env->active_agent_count;
         free_probe_env(env);
 
@@ -498,6 +528,7 @@ static int my_init(Drive *env, PyObject *kwargs) {
     env->offroad_behavior = (int) unpack(kwargs, "offroad_behavior");
     env->disable_red_light_infractions = (int) unpack(kwargs, "disable_red_light_infractions");
     env->disable_stop_sign_infractions = (int) unpack(kwargs, "disable_stop_sign_infractions");
+    env->exit_respawn = (int) unpack(kwargs, "exit_respawn");
     env->traffic_light_green_min_s = (float) unpack(kwargs, "traffic_light_green_min_s");
     env->traffic_light_yellow_min_s = (float) unpack(kwargs, "traffic_light_yellow_min_s");
     env->traffic_light_yellow_max_s = (float) unpack(kwargs, "traffic_light_yellow_max_s");
@@ -769,6 +800,13 @@ static void my_log(PyObject *dict, Drive *env, Log *log, float n) {
     assign_to_dict(dict, "pedestrian_collision_rate", log->pedestrian_collision_rate);
     assign_to_dict(dict, "pedestrian_crossings", log->pedestrian_crossings);
     assign_to_dict(dict, "pedestrian_bystanders", log->pedestrian_bystanders);
+    if (env->exit_respawn) {
+        // All physical slots are counted; vec_log has already normalized each field by n.
+        assign_to_dict(dict, "boundary_exits", log->boundary_exits * n);
+        assign_to_dict(dict, "boundary_respawns", log->boundary_respawns * n);
+        assign_to_dict(dict, "boundary_wait_steps", log->boundary_wait_steps * n);
+        assign_to_dict(dict, "goal_regen_failures", log->goal_regen_failures * n);
+    }
     assign_to_dict(dict, "offroad_rate", log->offroad_rate);
     assign_to_dict(dict, "episode_length", log->episode_length);
     assign_to_dict(dict, "collision_rate", log->collision_rate);
@@ -781,6 +819,7 @@ static void my_log(PyObject *dict, Drive *env, Log *log, float n) {
     assign_to_dict(dict, "lane_center_rate", log->lane_center_rate);
     assign_to_dict(dict, "dnf_rate", log->dnf_rate);
     assign_to_dict(dict, "score", log->score);
+    assign_to_dict(dict, "slot_score", log->slot_score);
     assign_to_dict(dict, "avg_speed_per_agent", log->avg_speed_per_agent);
     assign_to_dict(dict, "avg_distance_per_infraction", avg_distance_per_infraction);
     assign_to_dict(dict, "total_distance_travelled_sum", total_distance_travelled);

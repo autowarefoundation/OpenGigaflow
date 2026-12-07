@@ -50,6 +50,7 @@ class Drive(opengigaflow.VecEnv):
         traffic_light_behavior="ignore",
         disable_red_light_infractions=False,
         disable_stop_sign_infractions=False,
+        exit_respawn=False,
         traffic_light_green_min_s=3.0,
         traffic_light_yellow_min_s=2.0,
         traffic_light_yellow_max_s=3.0,
@@ -216,6 +217,11 @@ class Drive(opengigaflow.VecEnv):
         self.reward_timestep = reward_timestep
         self.reward_overspeed = reward_overspeed
         self.goal_radius = goal_radius
+        if type(exit_respawn) is not bool:
+            raise ValueError("exit_respawn must be a boolean")
+        if exit_respawn and (simulation_mode != "gigaflow" or goal_source != "route"):
+            raise ValueError("exit_respawn requires gigaflow simulation and route goals")
+        self.exit_respawn = exit_respawn
         self.min_goal_spacing = min_goal_spacing
         self.max_goal_spacing = max_goal_spacing
         self.goal_heading_max_deg = goal_heading_max_deg
@@ -541,6 +547,7 @@ class Drive(opengigaflow.VecEnv):
 
     def _env_init_kwargs(self, map_file, max_agents):
         return {
+            "exit_respawn": self.exit_respawn,
             "reward_goal": self.reward_goal,
             "reward_collision": self.reward_collision,
             "reward_offroad": self.reward_offroad,
@@ -741,6 +748,10 @@ class Drive(opengigaflow.VecEnv):
             self.rewards[:] = 0
             self.terminals[:] = 0
         return (self.observations, self.rewards, self.terminals, self.truncations, info)
+
+    def get_boundary_flow(self):
+        """Return counts for the current sub-environment episodes, including physical cars excluded from PPO."""
+        return binding.vec_boundary_flow(self.c_envs)
 
     def get_global_agent_state(self, include_static=False):
         """World-frame pose, id and size, env by env: its active agents, then (include_static) its static agents."""

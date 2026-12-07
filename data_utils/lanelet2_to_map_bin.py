@@ -27,12 +27,10 @@ def parse_args():
     parser.add_argument("output", type=Path)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--no-cap-dead-ends", action="store_true")
-    parser.add_argument("--loop-only", action="store_true", help="routes/spawns only on the largest closed loop set")
     return parser.parse_args()
 
 
 LANE_SURFACE_STREET = 2
-LANE_BUS_LANE = 4  # lane geometry kept for observation, never used for spawn/goal/route
 ROAD_LINE_BROKEN_SINGLE_WHITE = 11
 ROAD_LINE_SOLID_SINGLE_WHITE = 12
 ROAD_LINE_SOLID_DOUBLE_WHITE = 13
@@ -447,62 +445,7 @@ def load_routing_graph(input_path):
     return lanelet_map, lanelet2.routing.RoutingGraph(lanelet_map, rules)
 
 
-def strongly_connected(ids, successors):
-    index, low, on_stack, stack, components = {}, {}, set(), [], []
-    counter = 0
-    for root in sorted(ids):
-        if root in index:
-            continue
-        work = [(root, 0)]
-        while work:
-            node, child_pos = work.pop()
-            if child_pos == 0:
-                index[node] = low[node] = counter
-                counter += 1
-                stack.append(node)
-                on_stack.add(node)
-            children = sorted(successors[node])
-            recurse = False
-            for pos in range(child_pos, len(children)):
-                nxt = children[pos]
-                if nxt not in index:
-                    work.append((node, pos + 1))
-                    work.append((nxt, 0))
-                    recurse = True
-                    break
-                if nxt in on_stack:
-                    low[node] = min(low[node], index[nxt])
-            if recurse:
-                continue
-            if low[node] == index[node]:
-                component = set()
-                while True:
-                    member = stack.pop()
-                    on_stack.discard(member)
-                    component.add(member)
-                    if member == node:
-                        break
-                components.append(component)
-            if work:
-                parent = work[-1][0]
-                low[parent] = min(low[parent], low[node])
-    return components
-
-
-def restrict_to_largest_loop(lanes):
-    """Keep routes inside the largest strongly connected lane set; other lanes become non-drivable bus lanes."""
-
-    successors = {idx: set(lane["exit_lanes"]) for idx, lane in enumerate(lanes)}
-    loop = max(strongly_connected(successors.keys(), successors), key=len)
-    for idx, lane in enumerate(lanes):
-        if idx in loop:
-            lane["exit_lanes"] = sorted(set(lane["exit_lanes"]) & loop)
-        else:
-            lane["type"] = LANE_BUS_LANE
-    return len(loop)
-
-
-def convert(input_path, cap_dead_ends, loop_only):
+def convert(input_path, cap_dead_ends):
     root = ET.parse(input_path).getroot()
     node_xyz, crs = project_nodes(root)
     way_by_id = {int(w.attrib["id"]): w for w in root.findall("way")}
@@ -552,9 +495,6 @@ def convert(input_path, cap_dead_ends, loop_only):
         lanes[lane_idx]["exit_lanes"] = sorted(
             lane_idx_by_key[k] for k in entry["successor_keys"] if k in lane_idx_by_key
         )
-    loop_lane_count = None
-    if loop_only:
-        loop_lane_count = restrict_to_largest_loop(lanes)
     for lane_idx, lane in enumerate(lanes):
         for successor in lane["exit_lanes"]:
             lanes[successor]["entry_lanes"].append(lane_idx)
@@ -705,7 +645,6 @@ def convert(input_path, cap_dead_ends, loop_only):
         "lanes": len(lanes),
         "lane_links": sum(len(lane["exit_lanes"]) for lane in lanes),
         "dead_end_lanes": sum(1 for lane in lanes if not lane["exit_lanes"]),
-        "loop_only_drivable_lanes": loop_lane_count,
         "drivable_dead_end_lanes": sum(
             1 for lane in lanes if lane["type"] == LANE_SURFACE_STREET and not lane["exit_lanes"]
         ),
@@ -751,7 +690,7 @@ def validate_roundtrip(path, expected):
 
 def main():
     args = parse_args()
-    map_data, report = convert(args.input, cap_dead_ends=not args.no_cap_dead_ends, loop_only=args.loop_only)
+    map_data, report = convert(args.input, cap_dead_ends=not args.no_cap_dead_ends)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     write_bin(map_data, args.output)
     validate_roundtrip(args.output, map_data)

@@ -32,6 +32,7 @@ struct Log {
     float episode_return;
     float episode_length;
     float score;
+    float slot_score;
     float offroad_rate;
     float collision_rate;
     float red_light_violation_rate;
@@ -54,6 +55,10 @@ struct Log {
     float multi_lane_time;
     float multi_lane_score;
     float total_distance_travelled;
+    float boundary_exits;
+    float boundary_respawns;
+    float boundary_wait_steps;
+    float goal_regen_failures;
     float total_infractions;
     float reward_collision;
     float reward_offroad;
@@ -218,6 +223,9 @@ struct Drive {
     int traffic_light_behavior;
     int disable_red_light_infractions;
     int disable_stop_sign_infractions;
+    int exit_respawn;
+    int *entry_lane_indices; // drivable lanes without predecessors, where exited cars re-enter
+    int entry_lane_count;
     float traffic_light_green_min_s;  // training cycles: green ~ U(min, TL_DEFAULT_GREEN_DURATION)
     float traffic_light_yellow_min_s; // training cycles: yellow ~ U(min, max)
     float traffic_light_yellow_max_s;
@@ -980,9 +988,11 @@ static void compute_new_route(Drive *env, Agent *agent, int current_lane_idx) {
         current_lane_idx = chosen_exit_lane_idx;
     }
 
-    free(agent->route);
     agent->route_length = route_length;
-    agent->route = (int *) malloc(route_length * sizeof(int));
+    if (!env->exit_respawn) {
+        free(agent->route);
+        agent->route = (int *) malloc(route_length * sizeof(int));
+    }
     memcpy(agent->route, candidate_route, route_length * sizeof(int));
     agent->current_route_idx = 0;
 }
@@ -1088,7 +1098,15 @@ static void generate_new_goals_from_log(Drive *env, Agent *agent) {
     set_current_goal(agent, 0);
 }
 
+static bool is_respawn_exit_lane(const Drive *env, int lane_idx);
+
+static bool route_ends_at_exit(const Drive *env, const Agent *agent) {
+    return env->exit_respawn && agent->route_length > 0
+        && is_respawn_exit_lane(env, agent->route[agent->route_length - 1]);
+}
+
 static bool generate_new_goals_from_route(Drive *env, Agent *agent) {
+    agent->has_exit_goal = false;
     // goals by arc length along the route; gigaflow walks a fresh route when it runs out, replay pins its end
     if (agent->route == NULL || agent->route_length <= 0) {
         invalidate_agent(agent);
@@ -1159,7 +1177,7 @@ static bool generate_new_goals_from_route(Drive *env, Agent *agent) {
         return true;
     }
 
-    if (env->simulation_mode == SIMULATION_MODE_GIGAFLOW) {
+    if (env->simulation_mode == SIMULATION_MODE_GIGAFLOW && !route_ends_at_exit(env, agent)) {
         // Free-roam route source: random-walk a fresh route from the current lane, then retry once.
         int start_lane_idx = (agent->current_lane_idx != -1) ? agent->current_lane_idx : agent->route[base_route_idx];
         compute_new_route(env, agent, start_lane_idx);
@@ -1184,7 +1202,11 @@ static bool generate_new_goals_from_route(Drive *env, Agent *agent) {
             goal_y,
             goal_z,
             goal_lane);
-        if (placed_goal_count < env->num_goals) {
+        if (placed_goal_count == env->num_goals) {
+            commit_goals(env, agent, goal_x, goal_y, goal_z, goal_lane, placed_goal_count, 0);
+            return true;
+        }
+        if (!route_ends_at_exit(env, agent)) {
             invalidate_agent(agent);
             agent->removed = 1;
             printf(
@@ -1193,11 +1215,10 @@ static bool generate_new_goals_from_route(Drive *env, Agent *agent) {
                 agent->id);
             return false;
         }
-        commit_goals(env, agent, goal_x, goal_y, goal_z, goal_lane, placed_goal_count, 0);
-        return true;
     }
 
-    // Replay: goals back-aligned so the last one is the route end, where the logged trajectory ends
+    // Pin the last target to the final lane vertex. Replay retains its original back-aligned layout.
+    agent->has_exit_goal = route_ends_at_exit(env, agent);
     int last_lane_idx = agent->route[agent->route_length - 1];
     RoadMapElement *last_lane = &env->road_elements[last_lane_idx];
     int last_vertex_idx = last_lane->segment_size - 1;
@@ -1319,7 +1340,16 @@ static int roll_goals(Drive *env, Agent *agent) {
             &next_cursor_idx,
             &next_s_on_lane,
             &next_heading)) {
-        return 0;
+        if (!walk_route || !route_ends_at_exit(env, agent)) {
+            return 0;
+        }
+        next_lane_idx = walk_route[walk_route_length - 1];
+        RoadMapElement *exit_lane = &env->road_elements[next_lane_idx];
+        int end = exit_lane->segment_size - 1;
+        next_x = exit_lane->x[end];
+        next_y = exit_lane->y[end];
+        next_z = exit_lane->z[end];
+        agent->has_exit_goal = true;
     }
 
     for (int goal_idx = 0; goal_idx < last_goal_idx; goal_idx++) {
@@ -2041,6 +2071,10 @@ static void add_log(Drive *env) {
     Log episode_log = {0};
     for (int i = 0; i < env->active_agent_count; i++) {
         Agent *agent = &env->agents[env->active_agent_indices[i]];
+        episode_log.boundary_exits += env->logs[i].boundary_exits;
+        episode_log.boundary_respawns += env->logs[i].boundary_respawns;
+        episode_log.boundary_wait_steps += env->logs[i].boundary_wait_steps;
+        episode_log.goal_regen_failures += env->logs[i].goal_regen_failures;
         if (agent->is_blind_partner || agent->is_phantom_braker) {
             continue;
         }
@@ -2061,6 +2095,11 @@ static void add_log(Drive *env) {
         episode_log.avg_speed_per_agent += avg_speed_per_agent / safe_timestep;
         int num_goals_reached = env->logs[i].num_goals_reached;
         episode_log.num_goals_reached += num_goals_reached;
+        // A normal exit preserves the slot's goal and infraction history until scenario reset.
+        bool eligible_slot = !agent->stopped && (!agent->removed || agent->awaiting_entry);
+        if (num_goals_reached >= env->num_goals && eligible_slot && !collided && !offroad) {
+            episode_log.slot_score += 1.0f;
+        }
         // Score: 1 per agent that reached its full goal set without being removed/stopped.
         if (num_goals_reached >= env->num_goals && !agent->removed && !agent->stopped) {
             episode_log.score += 1.0f;
@@ -2068,7 +2107,7 @@ static void add_log(Drive *env) {
         if (!offroad && !collided && !red_light_violations && !stop_sign_violations && num_goals_reached < 1) {
             episode_log.dnf_rate += 1.0f;
         }
-        episode_log.total_distance_travelled += agent->distance_since_spawn;
+        episode_log.total_distance_travelled += env->logs[i].total_distance_travelled + agent->distance_since_spawn;
         episode_log.total_infractions += infraction_count;
         episode_log.episode_length += env->logs[i].episode_length;
         episode_log.episode_return += env->logs[i].episode_return;
@@ -2093,7 +2132,7 @@ static void add_log(Drive *env) {
         if (env->compute_eval_metrics) {
             float episode_duration_s = env->logs[i].episode_length * env->dt;
             float reference_progress_distance = fmaxf(PROGRESS_REFERENCE_SPEED_MPS * episode_duration_s, 1.0f);
-            env->logs[i].progress_ratio = agent->distance_since_spawn / reference_progress_distance;
+            env->logs[i].progress_ratio = (env->logs[i].total_distance_travelled + agent->distance_since_spawn) / reference_progress_distance;
             env->logs[i].comfort_score = calculate_duration_scaled_violation_score(
                 env->logs[i].comfort_violation_window_count,
                 env->logs[i].episode_length,
@@ -3142,11 +3181,36 @@ static void move_scripted_pedestrians(Drive *env) {
     }
 }
 
+static bool sample_spawn_segment(Drive *env, GridMapEntity *segment) {
+    int list_idx = rng_below(&env->rng_state, env->grid_map->num_drivable_grid_cell);
+    int grid_idx = env->grid_map->grid_index_drivable[list_idx];
+
+    GridMapEntity cell_candidates[MAX_ENTITIES_PER_CELL];
+    int candidate_count = 0;
+
+    for (int i = 0; i < env->grid_map->cell_entities_count[grid_idx]; i++) {
+        GridMapEntity entity = env->grid_map->cells[grid_idx][i];
+
+        if (is_drivable_road_lane(env->road_elements[entity.entity_idx].type)) {
+            cell_candidates[candidate_count++] = entity;
+        }
+    }
+    if (candidate_count == 0) {
+        return false;
+    }
+    *segment = cell_candidates[rng_below(&env->rng_state, candidate_count)];
+    return true;
+}
+
 static bool spawn_agent(Drive *env, int agent_idx, int num_agents) {
     Agent *agent = &env->agents[agent_idx];
-    free(agent->route);
-    agent->route = NULL;
-    agent->id = num_agents;
+    if (!env->exit_respawn) {
+        free(agent->route);
+        agent->route = NULL;
+    }
+    agent->route_length = 0;
+    agent->has_exit_goal = false;
+    agent->id = env->exit_respawn ? agent_idx : num_agents;
     agent->type = VEHICLE;
     agent->active_agent = 1;
     agent->mark_as_expert = 0;
@@ -3168,34 +3232,39 @@ static bool spawn_agent(Drive *env, int agent_idx, int num_agents) {
     float spawn_x, spawn_y, spawn_z, spawn_heading;
     int start_lane_idx;
     bool is_agent_spawned = false;
-    for (int attempt = 0; attempt < MAX_SPAWN_ATTEMPTS; attempt++) {
-        int list_idx = rng_below(&env->rng_state, env->grid_map->num_drivable_grid_cell);
-        int grid_idx = env->grid_map->grid_index_drivable[list_idx];
-        GridMapEntity cell_candidates[MAX_ENTITIES_PER_CELL];
-        int candidate_count = 0;
-        for (int i = 0; i < env->grid_map->cell_entities_count[grid_idx]; i++) {
-            GridMapEntity entity = env->grid_map->cells[grid_idx][i];
-            if (is_drivable_road_lane(env->road_elements[entity.entity_idx].type)) {
-                cell_candidates[candidate_count++] = entity;
+    bool at_entry = agent->awaiting_entry;
+    int attempts = at_entry ? env->entry_lane_count : MAX_SPAWN_ATTEMPTS;
+    int first_entry = at_entry ? rng_below(&env->rng_state, env->entry_lane_count) : 0;
+    for (int attempt = 0; attempt < attempts; attempt++) {
+        if (at_entry) {
+            // Try each designated entry once. Place the whole vehicle inside its incoming lane.
+            start_lane_idx = env->entry_lane_indices[(first_entry + attempt) % env->entry_lane_count];
+            float inset = 0.5f * spawn_length + SPAWN_CLEARANCE_M;
+            int landed_lane, cursor;
+            float lane_s;
+            if (!route_point_at_distance(env, &start_lane_idx, 1, 0, 0.0f, inset,
+                                         &spawn_x, &spawn_y, &spawn_z, &landed_lane, &cursor, &lane_s, &spawn_heading)) {
+                continue;
             }
+        } else {
+            GridMapEntity segment;
+            if (!sample_spawn_segment(env, &segment)) {
+                continue;
+            }
+            start_lane_idx = segment.entity_idx;
+            RoadMapElement *start_lane = &env->road_elements[start_lane_idx];
+            int vertex = segment.geometry_idx;
+            float lane_heading = start_lane->headings[vertex];
+            float half_lane_width_m = 0.5f * start_lane->widths[vertex];
+            float lateral_offset_m = env->spawn_lateral_offset_max_frac * half_lane_width_m
+                * sample_uniform(&env->rng_state, -1.0f, 1.0f);
+            float heading_offset_rad = env->spawn_heading_max_deg * (float) M_PI / 180.0f
+                * sample_uniform(&env->rng_state, -1.0f, 1.0f);
+            spawn_x = start_lane->x[vertex] - sinf(lane_heading) * lateral_offset_m;
+            spawn_y = start_lane->y[vertex] + cosf(lane_heading) * lateral_offset_m;
+            spawn_z = start_lane->z[vertex];
+            spawn_heading = normalize_heading(lane_heading + heading_offset_rad);
         }
-        if (candidate_count == 0) {
-            continue;
-        }
-
-        GridMapEntity chosen_entity = cell_candidates[rng_below(&env->rng_state, candidate_count)];
-        start_lane_idx = chosen_entity.entity_idx;
-        RoadMapElement *start_lane = &env->road_elements[start_lane_idx];
-        float lane_heading = start_lane->headings[chosen_entity.geometry_idx];
-        float half_lane_width_m = 0.5f * start_lane->widths[chosen_entity.geometry_idx];
-        float lateral_offset_m
-            = env->spawn_lateral_offset_max_frac * half_lane_width_m * sample_uniform(&env->rng_state, -1.0f, 1.0f);
-        float heading_offset_rad
-            = env->spawn_heading_max_deg * (float) M_PI / 180.0f * sample_uniform(&env->rng_state, -1.0f, 1.0f);
-        spawn_x = start_lane->x[chosen_entity.geometry_idx] - sinf(lane_heading) * lateral_offset_m;
-        spawn_y = start_lane->y[chosen_entity.geometry_idx] + cosf(lane_heading) * lateral_offset_m;
-        spawn_z = start_lane->z[chosen_entity.geometry_idx];
-        spawn_heading = normalize_heading(lane_heading + heading_offset_rad);
 
         Agent tmp_agent = {0};
         tmp_agent.sim_x = spawn_x;
@@ -3468,7 +3537,7 @@ static int resolve_agent_controller(Drive *env, int agent_idx, int is_active, in
     return requested_controller;
 }
 
-void set_active_agents(Drive *env) {
+int set_active_agents(Drive *env) {
     env->active_agent_count = 0;
     env->static_agent_count = 0;
     env->expert_static_agent_count = 0;
@@ -3489,6 +3558,12 @@ void set_active_agents(Drive *env) {
         env->num_total_agents = num_agents_to_create + static_slots;
         int successfully_created = 0;
         for (int i = 0; i < num_agents_to_create; i++) {
+            if (env->exit_respawn) {
+                env->agents[i].route = malloc(MAX_ROUTE_LENGTH * sizeof(int));
+                if (env->agents[i].route == NULL) {
+                    return -1;
+                }
+            }
             if (spawn_agent(env, i, i)) {
                 successfully_created++;
             } else {
@@ -3561,7 +3636,7 @@ void set_active_agents(Drive *env) {
         env->active_agent_count = num_agents_to_create;
         env->num_agents = num_agents_to_create + static_slots;
 
-        return;
+        return 0;
     }
 
     bool is_log_replay = (env->control_mode == CONTROL_MODE_SDC_ONLY);
@@ -3644,7 +3719,7 @@ void set_active_agents(Drive *env) {
             env->num_controllable_agents);
     }
 
-    return;
+    return 0;
 }
 
 void move_expert(Drive *env, int agent_idx) {
@@ -3722,7 +3797,38 @@ void remove_bad_trajectories(Drive *env) {
     env->timestep = 0;
 }
 
+static bool is_respawn_exit_lane(const Drive *env, int lane_idx) {
+    const RoadMapElement *lane = &env->road_elements[lane_idx];
+    return lane->num_exits == 0 && lane->segment_size >= 2 && is_drivable_road_lane(lane->type);
+}
+
+static bool build_entry_lanes(Drive *env) {
+    if (!env->exit_respawn) {
+        return true;
+    }
+    if (env->simulation_mode != SIMULATION_MODE_GIGAFLOW || env->goal_source != GOAL_SOURCE_ROUTE) {
+        return false;
+    }
+    env->entry_lane_indices = malloc(env->num_road_elements * sizeof(int));
+    if (!env->entry_lane_indices) {
+        return false;
+    }
+    int exit_lane_count = 0;
+    for (int i = 0; i < env->num_road_elements; i++) {
+        RoadMapElement *lane = &env->road_elements[i];
+        if (!is_drivable_road_lane(lane->type) || lane->segment_size < 2) {
+            continue;
+        }
+        if (lane->num_entries == 0) {
+            env->entry_lane_indices[env->entry_lane_count++] = i;
+        }
+        exit_lane_count += lane->num_exits == 0;
+    }
+    return env->entry_lane_count > 0 && exit_lane_count > 0;
+}
+
 // 0 on success, -1 when the map cannot be loaded or is unusable (reason on stderr); the env must not be used then.
+
 int init(Drive *env) {
     env->timestep = 0;
     env->first_reset_pending = 1;
@@ -3806,8 +3912,14 @@ int init(Drive *env) {
         }
         generate_traffic_light_states(env);
     }
+    if (!build_entry_lanes(env)) {
+        fprintf(stderr, "[ERROR] -> Invalid or empty entry/exit roads in %s\n", env->map_name);
+        return -1;
+    }
     build_stopped_vehicle_candidates(env);
-    set_active_agents(env);
+    if (set_active_agents(env) != 0) {
+        return -1;
+    }
     env->logs_capacity = env->active_agent_count;
     if (env->simulation_mode == SIMULATION_MODE_REPLAY) {
         remove_bad_trajectories(env);
@@ -3822,7 +3934,7 @@ int init(Drive *env) {
             generate_new_goals_from_log(env, agent);
         } else if (env->goal_source == GOAL_SOURCE_MAP) {
             generate_new_goals_from_map(env, agent);
-        } else if (env->goal_source == GOAL_SOURCE_ROUTE) {
+        } else if (env->goal_source == GOAL_SOURCE_ROUTE && !env->exit_respawn) {
             generate_new_goals_from_route(env, agent);
         }
     }
@@ -3830,6 +3942,7 @@ int init(Drive *env) {
 }
 
 void c_close(Drive *env) {
+    free(env->entry_lane_indices);
     free(env->active_agent_indices);
     free(env->logs);
     free(env->lane_speed_limit_mps);
@@ -4466,6 +4579,27 @@ static void subsample_road_observation_rows(Rng *rng_state, int *row_order, int 
     }
 }
 
+static bool crossed_route_exit(const Drive *env, const Agent *agent) {
+    if (!route_ends_at_exit(env, agent)) {
+        return false;
+    }
+    const RoadMapElement *lane = &env->road_elements[agent->route[agent->route_length - 1]];
+    int end = lane->segment_size - 1;
+    float hx = cosf(lane->headings[end - 1]), hy = sinf(lane->headings[end - 1]);
+    float x0 = agent->prev_x - lane->x[end], y0 = agent->prev_y - lane->y[end];
+    float dx = agent->sim_x - agent->prev_x, dy = agent->sim_y - agent->prev_y;
+    float before = x0 * hx + y0 * hy;
+    float advance = dx * hx + dy * hy;
+    if (before > 0.0f || advance <= 0.0f || before + advance < 0.0f
+        || agent->cos_heading * hx + agent->sin_heading * hy <= 0.0f
+        || fabsf(agent->sim_z - lane->z[end]) >= Z_BUFFER) {
+        return false;
+    }
+    float fraction = -before / advance;
+    float lateral = -(x0 + fraction * dx) * hy + (y0 + fraction * dy) * hx;
+    return fabsf(lateral) <= 0.5f * lane->widths[end];
+}
+
 static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
     Agent *agent = &env->agents[agent_idx];
     Log *agent_log = &env->logs[log_idx];
@@ -4475,6 +4609,12 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
         return;
     }
     int cell_idx = get_grid_index(env, agent->sim_x, agent->sim_y);
+    bool crossing_exit = crossed_route_exit(env, agent);
+    if (cell_idx == -1 && crossing_exit) {
+        const RoadMapElement *lane = &env->road_elements[agent->route[agent->route_length - 1]];
+        int end = lane->segment_size - 1;
+        cell_idx = get_grid_index(env, 0.5f * (lane->x[end - 1] + lane->x[end]), 0.5f * (lane->y[end - 1] + lane->y[end]));
+    }
     if (cell_idx == -1) {
         agent->metrics_array[OFFROAD_IDX] = 1.0f; // off the map grid counts as offroad
         apply_infraction_behavior(agent, env->offroad_behavior);
@@ -4583,7 +4723,14 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
     float goal_z_dist = fabsf(agent->sim_z - agent->current_goal_z);
     bool final_goal_too_fast = env->goal_reach_requires_speed && agent->current_goal_idx == agent->goal_count - 1
         && agent->sim_speed > agent->reward_coefs[REWARD_COEF_GOAL_SPEED];
-    if (agent->current_goal_idx < agent->goal_count && distance_to_goal < agent->reward_coefs[REWARD_COEF_GOAL_RADIUS]
+    bool final_exit_target = agent->has_exit_goal && agent->current_goal_idx == agent->goal_count - 1;
+    if (crossing_exit) {
+        // A large step may cross the last intermediate target and the exit in one action.
+        agent->has_exit_goal = true;
+        agent->current_goal_idx = agent->goal_count;
+        agent->metrics_array[REACHED_GOAL_IDX] = 1.0f;
+        agent_log->num_goals_reached += 1;
+    } else if (!final_exit_target && agent->current_goal_idx < agent->goal_count && distance_to_goal < agent->reward_coefs[REWARD_COEF_GOAL_RADIUS]
         && goal_z_dist < Z_BUFFER && !final_goal_too_fast) {
         agent->metrics_array[REACHED_GOAL_IDX] = 1.0f;
         agent_log->num_goals_reached += 1;
@@ -4631,7 +4778,7 @@ static void compute_rewards(Drive *env, int i) {
     }
 
     if (agent->metrics_array[REACHED_GOAL_IDX] > 0.0f) {
-        bool final_waypoint = (agent->current_goal_idx == agent->goal_count);
+        bool final_waypoint = agent->current_goal_idx == agent->goal_count && !agent->has_exit_goal;
         bool speeding = (agent->sim_speed > agent->reward_coefs[REWARD_COEF_GOAL_SPEED]);
         float reward_goal = (final_waypoint && speeding) ? 0.0f : env->reward_goal;
         env->rewards[i] += reward_goal;
@@ -5328,6 +5475,48 @@ static void restore_goal_reached_at_reset(Agent *agent, Log *agent_log) {
     set_current_goal(agent, agent->current_goal_idx - 1);
 }
 
+static void replace_exited_cars(Drive *env) {
+    // Vacate every exit before testing any entry. Earlier replacements then occupy their new positions.
+    for (int i = 0; i < env->active_agent_count; i++) {
+        Agent *agent = &env->agents[env->active_agent_indices[i]];
+        if (agent->stopped || agent->removed || !agent->has_exit_goal || agent->current_goal_idx != agent->goal_count
+            || !agent->metrics_array[REACHED_GOAL_IDX]) {
+            continue;
+        }
+        env->logs[i].boundary_exits++;
+        env->logs[i].total_distance_travelled += agent->distance_since_spawn;
+        agent->distance_since_spawn = 0;
+        invalidate_agent(agent);
+        agent->removed = 1;
+        agent->awaiting_entry = true;
+        env->terminals[i] = 1; // the reward already belongs to the outgoing trajectory
+    }
+    for (int i = 0; i < env->active_agent_count; i++) {
+        int agent_idx = env->active_agent_indices[i];
+        Agent *agent = &env->agents[agent_idx];
+        if (!agent->awaiting_entry || env->timestep == env->episode_end_timestep) {
+            continue;
+        }
+        if (!spawn_agent(env, agent_idx, agent_idx)) {
+            invalidate_agent(agent);
+            agent->removed = 1;
+            env->logs[i].boundary_wait_steps++;
+            continue;
+        }
+        int entry_lane = agent->current_lane_idx;
+        // These episode-level roles determine which slots contribute to the training logs.
+        unsigned char blind = agent->is_blind_partner, phantom = agent->is_phantom_braker;
+        reset_agent_state(agent);
+        agent->is_blind_partner = blind;
+        agent->is_phantom_braker = phantom;
+        agent->current_lane_idx = entry_lane;
+        agent->awaiting_entry = false;
+        reset_agent_metrics(env, agent_idx);
+        generate_reward_coefs(env, agent);
+        env->logs[i].boundary_respawns++;
+    }
+}
+
 void c_reset(Drive *env) {
     env->autoreset_pending = 0;
     env->episode_end_timestep = env->scenario_length;
@@ -5363,6 +5552,7 @@ void c_reset(Drive *env) {
         generate_traffic_light_states(env);
         // stale poses must neither block nor escape the spawn overlap check
         for (int x = 0; x < env->active_agent_count; x++) {
+            env->agents[env->active_agent_indices[x]].awaiting_entry = false;
             invalidate_agent(&env->agents[env->active_agent_indices[x]]);
         }
         reset_scripted_pedestrians(env);
@@ -5485,12 +5675,16 @@ void c_step(Drive *env) {
         compute_rewards(env, i);
     }
 
+    if (env->exit_respawn) {
+        replace_exited_cars(env);
+    }
+
     // Masks describe the next action's eligibility; terminal rewards belong to the previous action.
     update_rollout_masks(env);
     int inactive_count = 0;
     for (int i = 0; i < env->active_agent_count; i++) {
         Agent *agent = &env->agents[env->active_agent_indices[i]];
-        if (agent->stopped || agent->removed) {
+        if (agent->stopped || (agent->removed && !agent->awaiting_entry)) {
             env->terminals[i] = 1;
             inactive_count++;
         }
@@ -5517,7 +5711,7 @@ void c_step(Drive *env) {
         int agent_idx = env->active_agent_indices[i];
         Agent *agent = &env->agents[agent_idx];
         // stopped and removed agents skipped compute_metrics above, so their goal flag is from an earlier step
-        if (agent->stopped || agent->removed || agent->metrics_array[REACHED_GOAL_IDX] == 0.0f) {
+        if (agent->stopped || agent->removed || agent->has_exit_goal || agent->metrics_array[REACHED_GOAL_IDX] == 0.0f) {
             continue;
         }
         if (env->goal_source == GOAL_SOURCE_GT || env->goal_source == GOAL_SOURCE_GT_MAP
@@ -5535,6 +5729,7 @@ void c_step(Drive *env) {
         bool regen_ok = (env->goal_source == GOAL_SOURCE_MAP) ? generate_new_goals_from_map(env, agent)
                                                               : generate_new_goals_from_route(env, agent);
         if (!regen_ok) {
+            env->logs[i].goal_regen_failures++;
             invalidate_agent(agent);
             agent->removed = 1;
             env->masks[i] = 0;

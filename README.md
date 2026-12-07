@@ -81,8 +81,9 @@ opengigaflow train env.map_dir=maps/nishishinjuku env.num_maps=1 env.speed_limit
 ```
 
 - The report lists lane, line and traffic-control counts, and the map origin the coordinates were shifted by.
-- `--loop-only` spawns and routes agents only on the largest set of lanes that can all reach each other, so no
-  agent drives into a dead end; the other lanes stay as observed geometry.
+- Lanes without successors end in a road edge, so agents cannot drive off the map there. To train on the open
+  road network instead, convert with `--no-cap-dead-ends` and train with `env.exit_respawn=true`: an agent that
+  crosses the end of such a lane leaves, and its slot re-enters at a lane without predecessors.
 - The converted maps carry no speed zones, so `env.speed_limit_random_prob` must be 0.
 
 ## Train

@@ -1,4 +1,5 @@
 #include "constants.h"
+#include <stdbool.h>
 
 #include <stdlib.h>
 
@@ -79,6 +80,8 @@ struct Agent {
     float current_goal_y;          // alias = list_goal_y[current_goal_idx]
     float current_goal_z;          // alias = list_goal_z[current_goal_idx]
     int current_goal_idx;          // index of next goal to reach (0..N-1)
+    bool has_exit_goal;  // Last goal is a designated boundary crossing.
+    bool awaiting_entry; // Slot ended normally and is waiting for a free entry.
     int goal_count;                // number of active goals (<= num_goals)
     float gt_goal_x;               // Last valid ground-truth goal position x
     float gt_goal_y;               // Last valid ground-truth goal position y
