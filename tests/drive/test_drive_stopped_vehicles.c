@@ -114,6 +114,7 @@ static Drive make_map_env(StoppedVehicleMap *map, int stopped_vehicle_count, boo
     env.num_road_elements = ROAD_COUNT;
     env.traffic_elements = &map->light;
     env.num_traffic_elements = 1;
+    init_red_light_lateral_ranges(&env);
     env.obs_lane_stride = 1;
     env.obs_boundary_stride = 1;
     env.stopped_vehicle_count = stopped_vehicle_count;

@@ -71,6 +71,9 @@ env:
   # RunningRedLightTest scores) and its front edge while red, moving or standing: a yellow entry must clear the line
   # by 1 m. Training-only margin (m): the front edge has to stop that much earlier; eval and co-sim use the real edge
   red_light_train_front_margin_m: 0.3
+  # A red-light line reaches 15 m past each end so it cannot be driven around. true ends it, on each side, at the near
+  # edge of the first same-direction lane that follows another light, so lanes sharing a stop line keep their own signal
+  red_light_own_lanes_only: false
   # Skip stop sign violation detection (metrics, reward, behavior); the sign obs still turn red/green
   disable_stop_sign_infractions: false
   # Training light cycles (s): green ~ U(green_min, 10), yellow ~ U(yellow_min, yellow_max), red ~ U(0.3, 10) outside

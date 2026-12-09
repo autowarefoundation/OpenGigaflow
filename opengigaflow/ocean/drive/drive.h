@@ -218,6 +218,7 @@ struct Drive {
     int traffic_light_behavior;
     int disable_red_light_infractions;
     int disable_stop_sign_infractions;
+    int red_light_own_lanes_only;
     float traffic_light_green_min_s;  // training cycles: green ~ U(min, TL_DEFAULT_GREEN_DURATION)
     float traffic_light_yellow_min_s; // training cycles: yellow ~ U(min, max)
     float traffic_light_yellow_max_s;
@@ -1533,14 +1534,14 @@ static bool compute_stop_line_frame(TrafficControlElement *tc, StopLineFrame *fr
     return true;
 }
 
-// directed segment a->b crosses the line in its travel direction (a before it, b at or past); |offset| along the line
+// directed segment a->b crosses the line in its travel direction (a before it, b at or past); signed offset along it
 static bool segment_crosses_stop_line_frame(
     const StopLineFrame *frame,
     float a_x,
     float a_y,
     float b_x,
     float b_y,
-    float *abs_lateral_m) {
+    float *lateral_m) {
     float s_a = (a_x - frame->mid_x) * frame->along_x + (a_y - frame->mid_y) * frame->along_y;
     float s_b = (b_x - frame->mid_x) * frame->along_x + (b_y - frame->mid_y) * frame->along_y;
     if (!(s_a < 0.0f && s_b >= 0.0f)) {
@@ -1549,16 +1550,114 @@ static bool segment_crosses_stop_line_frame(
     float crossing_frac = s_a / (s_a - s_b);
     float cross_x = a_x + crossing_frac * (b_x - a_x);
     float cross_y = a_y + crossing_frac * (b_y - a_y);
-    *abs_lateral_m = fabsf((cross_x - frame->mid_x) * frame->along_y - (cross_y - frame->mid_y) * frame->along_x);
+    *lateral_m = (cross_x - frame->mid_x) * frame->along_y - (cross_y - frame->mid_y) * frame->along_x;
     return true;
 }
 
 static bool segment_crosses_stop_line(TrafficControlElement *tc, float a_x, float a_y, float b_x, float b_y) {
     StopLineFrame frame;
-    float abs_lateral_m;
+    float lateral_m;
     return compute_stop_line_frame(tc, &frame)
-        && segment_crosses_stop_line_frame(&frame, a_x, a_y, b_x, b_y, &abs_lateral_m)
-        && abs_lateral_m <= frame.half_len + RED_LIGHT_LATERAL_EXTENSION_M;
+        && segment_crosses_stop_line_frame(&frame, a_x, a_y, b_x, b_y, &lateral_m)
+        && lateral_m >= tc->red_light_lateral_range_m[0] && lateral_m <= tc->red_light_lateral_range_m[1];
+}
+
+// controlled lanes and the lanes chained to them, which may be the ones that actually cross the line
+static bool lane_follows_light(const Drive *env, const TrafficControlElement *tc, int lane_idx) {
+    for (int i = 0; i < tc->num_controlled_lanes; i++) {
+        const RoadMapElement *controlled = &env->road_elements[tc->controlled_lanes[i]];
+        if (tc->controlled_lanes[i] == lane_idx) {
+            return true;
+        }
+        for (int j = 0; j < controlled->num_exits; j++) {
+            if (controlled->exit_lanes[j] == lane_idx) {
+                return true;
+            }
+        }
+        for (int j = 0; j < controlled->num_entries; j++) {
+            if (controlled->entry_lanes[j] == lane_idx) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// first crossing of the stop line by a lane running the light's way; width at that point
+static bool lane_crosses_red_light_line(
+    const Drive *env,
+    const TrafficControlElement *tc,
+    const StopLineFrame *frame,
+    int lane_idx,
+    float *lateral_m,
+    float *width_m) {
+    const RoadMapElement *lane = &env->road_elements[lane_idx];
+    if (!is_road_lane(lane->type)) {
+        return false;
+    }
+    float mid_z = (tc->stop_line[2] + tc->stop_line[5]) * 0.5f;
+    for (int p = 0; p + 1 < lane->segment_size; p++) {
+        if (fabsf(compute_heading_diff(lane->headings[p], tc->heading)) >= RED_LIGHT_SAME_DIRECTION_HEADING_RAD
+            || fabsf(lane->z[p] - mid_z) > Z_BUFFER
+            || !segment_crosses_stop_line_frame(
+                frame,
+                lane->x[p],
+                lane->y[p],
+                lane->x[p + 1],
+                lane->y[p + 1],
+                lateral_m)) {
+            continue;
+        }
+        *width_m = lane->widths[p];
+        return true;
+    }
+    return false;
+}
+
+// The judged span ends at the near edge of the first same-direction lane on each side that follows another light
+static void trim_red_light_lateral_range(Drive *env, TrafficControlElement *tc, const StopLineFrame *frame) {
+    float own_min_m = 0.0f;
+    float own_max_m = 0.0f;
+    bool has_own_crossing = false;
+    float lateral_m;
+    float width_m;
+    for (int lane_idx = 0; lane_idx < env->num_road_elements; lane_idx++) {
+        if (!lane_follows_light(env, tc, lane_idx)
+            || !lane_crosses_red_light_line(env, tc, frame, lane_idx, &lateral_m, &width_m)) {
+            continue;
+        }
+        own_min_m = has_own_crossing ? fminf(own_min_m, lateral_m) : lateral_m;
+        own_max_m = has_own_crossing ? fmaxf(own_max_m, lateral_m) : lateral_m;
+        has_own_crossing = true;
+    }
+    for (int lane_idx = 0; lane_idx < env->num_road_elements; lane_idx++) {
+        if (lane_follows_light(env, tc, lane_idx)
+            || !lane_crosses_red_light_line(env, tc, frame, lane_idx, &lateral_m, &width_m)) {
+            continue;
+        }
+        if (lateral_m > own_max_m) {
+            tc->red_light_lateral_range_m[1]
+                = fminf(tc->red_light_lateral_range_m[1], fmaxf(lateral_m - 0.5f * width_m, own_max_m));
+        } else if (lateral_m < own_min_m) {
+            tc->red_light_lateral_range_m[0]
+                = fmaxf(tc->red_light_lateral_range_m[0], fminf(lateral_m + 0.5f * width_m, own_min_m));
+        }
+    }
+}
+
+static void init_red_light_lateral_ranges(Drive *env) {
+    for (int i = 0; i < env->num_traffic_elements; i++) {
+        TrafficControlElement *tc = &env->traffic_elements[i];
+        StopLineFrame frame;
+        if (tc->type != TRAFFIC_CONTROL_TYPE_TRAFFIC_LIGHT || !compute_stop_line_frame(tc, &frame)) {
+            continue;
+        }
+        tc->red_light_lateral_range_m[0] = -(frame.half_len + RED_LIGHT_LATERAL_EXTENSION_M);
+        tc->red_light_lateral_range_m[1] = frame.half_len + RED_LIGHT_LATERAL_EXTENSION_M;
+        if (env->red_light_own_lanes_only) {
+            trim_red_light_lateral_range(env, tc, &frame);
+        }
+    }
 }
 
 // include_yellow: spawn probe, a yellow line has to be cleared before red just like a red one
@@ -1749,15 +1848,9 @@ static bool update_stop_sign_state(Drive *env, int agent_idx) {
     if (agent->stop_sign_stop_completed) {
         return false;
     }
-    float abs_lateral_m;
-    if (!segment_crosses_stop_line_frame(
-            &frame,
-            agent->prev_x,
-            agent->prev_y,
-            agent->sim_x,
-            agent->sim_y,
-            &abs_lateral_m)
-        || abs_lateral_m > frame.half_len + STOP_SIGN_LATERAL_EXTENSION_M) {
+    float lateral_m;
+    if (!segment_crosses_stop_line_frame(&frame, agent->prev_x, agent->prev_y, agent->sim_x, agent->sim_y, &lateral_m)
+        || fabsf(lateral_m) > frame.half_len + STOP_SIGN_LATERAL_EXTENSION_M) {
         return false;
     }
     agent->stop_sign_last_failed_idx = agent->stop_sign_target_idx;
@@ -3825,6 +3918,7 @@ int init(Drive *env) {
     if (env->use_neighbor_cache && env->grid_map->neighbor_cache_pool_idx == NULL) {
         cache_neighbor_offsets(env);
     }
+    init_red_light_lateral_ranges(env);
     if (!env->use_neighbor_cache) {
         env->obs_neighbor_scratch = (GridMapEntity *) malloc(env->grid_map->total_entities * sizeof(GridMapEntity));
     }
@@ -4451,6 +4545,7 @@ int c_set_traffic_light_lines(Drive *env, int count, const int *indices, const f
         tc->stop_line[4] = lines[k * 6 + 4] - env->world_mean_y;
         tc->stop_line[5] = lines[k * 6 + 5];
     }
+    init_red_light_lateral_ranges(env);
     return 0;
 }
 
