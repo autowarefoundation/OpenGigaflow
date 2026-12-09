@@ -184,7 +184,8 @@ struct TrafficControlElement {
     float heading;
     int num_controlled_lanes;
     int *controlled_lanes;
-    int junction_id; // -1: light belongs to no junction
+    int junction_id;                    // -1: light belongs to no junction
+    float red_light_lateral_range_m[2]; // judged [min, max] signed offset along the stop line from its midpoint
 };
 
 struct LaneGraph {
