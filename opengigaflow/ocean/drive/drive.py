@@ -51,6 +51,7 @@ class Drive(opengigaflow.VecEnv):
         disable_red_light_infractions=False,
         disable_stop_sign_infractions=False,
         exit_respawn=False,
+        red_light_own_lanes_only=False,
         traffic_light_green_min_s=3.0,
         traffic_light_yellow_min_s=2.0,
         traffic_light_yellow_max_s=3.0,
@@ -248,6 +249,9 @@ class Drive(opengigaflow.VecEnv):
         self.traffic_light_behavior = infraction_behavior_values[traffic_light_behavior]
         self.disable_red_light_infractions = bool(disable_red_light_infractions)
         self.disable_stop_sign_infractions = bool(disable_stop_sign_infractions)
+        if type(red_light_own_lanes_only) is not bool:
+            raise ValueError("red_light_own_lanes_only must be a boolean")
+        self.red_light_own_lanes_only = red_light_own_lanes_only
         self.traffic_light_green_min_s = float(traffic_light_green_min_s)
         self.traffic_light_yellow_min_s = float(traffic_light_yellow_min_s)
         self.traffic_light_yellow_max_s = float(traffic_light_yellow_max_s)
@@ -582,6 +586,7 @@ class Drive(opengigaflow.VecEnv):
             "traffic_light_behavior": self.traffic_light_behavior,
             "disable_red_light_infractions": self.disable_red_light_infractions,
             "disable_stop_sign_infractions": self.disable_stop_sign_infractions,
+            "red_light_own_lanes_only": self.red_light_own_lanes_only,
             "traffic_light_green_min_s": self.traffic_light_green_min_s,
             "traffic_light_yellow_min_s": self.traffic_light_yellow_min_s,
             "traffic_light_yellow_max_s": self.traffic_light_yellow_max_s,

@@ -657,6 +657,7 @@ static int my_init(Drive *env, PyObject *kwargs) {
     env->disable_red_light_infractions = (int) unpack(kwargs, "disable_red_light_infractions");
     env->disable_stop_sign_infractions = (int) unpack(kwargs, "disable_stop_sign_infractions");
     env->exit_respawn = (int) unpack(kwargs, "exit_respawn");
+    env->red_light_own_lanes_only = (int) unpack(kwargs, "red_light_own_lanes_only");
     env->traffic_light_green_min_s = (float) unpack(kwargs, "traffic_light_green_min_s");
     env->traffic_light_yellow_min_s = (float) unpack(kwargs, "traffic_light_yellow_min_s");
     env->traffic_light_yellow_max_s = (float) unpack(kwargs, "traffic_light_yellow_max_s");

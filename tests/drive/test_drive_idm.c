@@ -139,6 +139,7 @@ static int test_red_yellow_traffic_light_obstacle(void) {
     tc.controlled_lanes = controlled;
     env.traffic_elements = &tc;
     env.num_traffic_elements = 1;
+    init_red_light_lateral_ranges(&env);
     env.timestep = 0;
 
     EXPECT_TRUE(idm_sample_hits_red_light(&env, &sample, 2));

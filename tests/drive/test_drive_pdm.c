@@ -111,6 +111,7 @@ static void world_add_light(PdmWorld *world, float light_x, int state) {
     light->controlled_lanes = world->light_lanes;
     world->env.traffic_elements = light;
     world->env.num_traffic_elements = 1;
+    init_red_light_lateral_ranges(&world->env);
 }
 
 static int test_route_pose_follows_lanes_and_offset(void) {
