@@ -365,6 +365,44 @@ gdb --args python -m opengigaflow.rl train train.device=cpu vec.backend=Serial
 Step-through debugging of the C and Python code in VS Code:
 [docs/debugger/setup_your_debugger.md](docs/debugger/setup_your_debugger.md).
 
+## Build-time overrides
+
+A simulator function that has an override point can be swapped for another implementation when the C extension is
+built. The override is compiled in place of the built-in definition, so there is no function pointer and no run-time
+branch, and a build without the define compiles the built-in as before.
+
+| Define | Function | Override in the repository |
+|---|---|---|
+| `OPENGIGAFLOW_OVERRIDE_TRAFFIC_LIGHT_STATES` | `generate_traffic_light_states` in `drive.h`, which draws every traffic light's state sequence for an episode in `gigaflow` mode | `overrides/junction_phases.h` |
+
+```bash
+# The file is given relative to opengigaflow/ocean/drive/. Pass the define in CPPFLAGS, which setuptools adds to the
+# default compiler flags (CFLAGS can replace them instead).
+CPPFLAGS='-DOPENGIGAFLOW_OVERRIDE_TRAFFIC_LIGHT_STATES=\"overrides/junction_phases.h\"' \
+    python setup.py build_ext --inplace --force
+```
+
+`overrides/junction_phases.h` makes the lights of a junction share one cycle instead of each drawing its own. The
+cycle has one slot per phase index of the map's `TLPHASE1` section: lights with the same index are green together,
+and lights with different indices take turns. A slot is one built-in cycle (10 s green, 3 s yellow and 2 s red when
+the training-time randomization is off, each rounded up to whole steps), so a light of a three-phase junction is red
+for about 32 s of every 45 s. Lights without a junction, and maps without the section, keep per-light cycles. The
+training-time randomization is the built-in's, so a light it turns off or always-green does not follow the cycle.
+`replay` mode plays recorded states, and co-simulation overwrites the generated ones with the external simulator's
+at every sync.
+
+An override file defines the function under the same name and signature and may call everything `drive.h` defines
+above the override point. The built-in body is not compiled, so whatever the override should keep (for example the
+training-time randomization) has to be written in the override.
+
+The choice is part of the built extension: it has no config setting and is not recorded in a run's folder, and on a
+map with multi-light junctions the two builds can draw different episodes from the same seed. Train and evaluate
+with the same build, and re-run an evaluation's failure scenes with the build that evaluation used. Switching needs a
+forced rebuild (the command above, or `make rebuild` with the define exported or unset): a changed define alone does
+not make `make test-unit`, `make test-eval` or `scripts/slurm/build_ext_if_changed.sh` rebuild.
+`tests/drive/test_drive_junction_phases.c` compiles the simulator with the override, so `make test-c` covers it
+whichever way the extension is built.
+
 ## Tests
 
 ```bash
