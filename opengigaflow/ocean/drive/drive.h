@@ -4351,6 +4351,7 @@ int c_set_stop_signs(Drive *env, int count, const float *lines, const float *hea
         tc->stop_line[5] = lines[k * 6 + 5];
         tc->heading = headings[k];
         tc->junction_id = -1;
+        tc->phase_idx = -1;
     }
     env->num_traffic_elements = new_count;
     for (int i = 0; i < env->num_total_agents; i++) {
