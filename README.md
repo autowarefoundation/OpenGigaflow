@@ -383,10 +383,11 @@ CPPFLAGS='-DOPENGIGAFLOW_OVERRIDE_TRAFFIC_LIGHT_STATES=\"overrides/junction_phas
 
 `overrides/junction_phases.h` makes the lights of a junction share one cycle instead of each drawing its own. The
 cycle has one slot per phase index of the map's `TLPHASE1` section: lights with the same index are green together,
-and lights with different indices take turns. A slot is one built-in cycle (10 s green, 3 s yellow and 2 s red when
-the training-time randomization is off, each rounded up to whole steps), so a light of a three-phase junction is red
-for about 32 s of every 45 s. Lights without a junction, and maps without the section, keep per-light cycles. The
-training-time randomization is the built-in's, so a light it turns off or always-green does not follow the cycle.
+and lights with different indices take turns. A slot is the built-in green and yellow (10 s and 3 s when the
+training-time randomization is off, drawn as in the built-in when it is on) followed by a fixed 2 s all-red, each
+rounded up to whole steps, so a light of a three-phase junction is red for about 32 s of every 45 s. A junction with a
+single phase, lights without a junction, and maps without the section keep the built-in cycle. The training-time
+removal is the built-in's, so a light it turns off or always-green does not follow the cycle.
 `replay` mode plays recorded states, and co-simulation overwrites the generated ones with the external simulator's
 at every sync.
 
