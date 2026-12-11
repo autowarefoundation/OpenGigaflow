@@ -137,6 +137,18 @@ static int test_single_phase_junction_draws_the_built_in_cycle(void) {
     return 0;
 }
 
+static int test_training_multi_phase_junction_clears_with_fixed_all_red(void) {
+    TrafficControlElement lights[LIGHT_COUNT];
+    for (int seed = 0; seed < 20; seed++) {
+        Drive env = drive_test_lights_env(lights, 0);
+        rng_seed(&env.rng_state, (uint64_t) seed);
+        JunctionCycle junction_cycle = sample_junction_cycle(&env, lights[0].junction_id, 1);
+        EXPECT_EQ_INT(junction_cycle.phase_count, JUNCTION_LIGHT_COUNT);
+        EXPECT_EQ_INT(junction_cycle.slot.steps_red, SLOT_STEPS - SLOT_NON_RED_STEPS);
+    }
+    return 0;
+}
+
 static int test_lights_follow_a_leader_without_states(void) {
     TrafficControlElement lights[LIGHT_COUNT];
     Drive env = drive_test_lights_env(lights, 1);
@@ -287,6 +299,7 @@ int main(void) {
     RUN_TEST(test_lights_of_one_phase_show_the_same_states);
     RUN_TEST(test_standalone_light_keeps_single_phase_cycle);
     RUN_TEST(test_single_phase_junction_draws_the_built_in_cycle);
+    RUN_TEST(test_training_multi_phase_junction_clears_with_fixed_all_red);
     RUN_TEST(test_lights_follow_a_leader_without_states);
     RUN_TEST(test_standalone_light_without_states_draws_nothing);
     RUN_TEST(test_training_lights_stay_exclusive_unless_removed);
