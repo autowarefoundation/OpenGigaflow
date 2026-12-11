@@ -15,6 +15,7 @@ UNIT_SRCS := \
 	test_drive_red_light.c \
 	test_drive_stop_sign.c \
 	test_drive_traffic_lights.c \
+	test_drive_junction_phases.c \
 	test_drive_dynamics.c \
 	test_drive_map_cache.c \
 	test_drive_idm.c \
@@ -30,7 +31,7 @@ UNIT_BINS := $(UNIT_SRCS:%.c=$(BUILD_DIR)/%)
 PERF_BINS := $(PERF_SRCS:%.c=$(BUILD_DIR)/%)
 
 # Prerequisite of every test binary, so editing a sim header rebuilds them all
-DRIVE_HEADERS := $(wildcard $(ROOT)/opengigaflow/ocean/drive/*.h)
+DRIVE_HEADERS := $(wildcard $(ROOT)/opengigaflow/ocean/drive/*.h $(ROOT)/opengigaflow/ocean/drive/overrides/*.h)
 
 $(BUILD_DIR)/%: %.c include/test.h include/drive_fixture.h $(DRIVE_HEADERS)
 	mkdir -p $(BUILD_DIR)
