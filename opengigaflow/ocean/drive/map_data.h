@@ -656,6 +656,7 @@ static int load_traffic_phase_section(FILE *file, Drive *drive) {
     if (tag_bytes_read == 0) {
         for (int i = 0; i < drive->num_traffic_elements; i++) {
             drive->traffic_elements[i].junction_id = -1;
+            drive->traffic_elements[i].phase_idx = -1;
         }
         return 0;
     }
@@ -682,6 +683,7 @@ static int load_traffic_phase_section(FILE *file, Drive *drive) {
                 phase_idx);
             return -1;
         }
+        tc->phase_idx = phase_idx;
     }
     return 0;
 }
