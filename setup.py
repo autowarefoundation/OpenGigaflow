@@ -18,6 +18,7 @@ NO_TRAIN = os.getenv("NO_TRAIN", "0") == "1"
 
 extra_compile_args = [
     "-DNPY_NO_DEPRECATED_API=NPY_1_7_API_VERSION",
+    '-DOPENGIGAFLOW_OVERRIDE_TRAFFIC_LIGHT_STATES="overrides/junction_phases.h"',
 ]
 extra_link_args = ["-fwrapv"]
 cxx_args = [
