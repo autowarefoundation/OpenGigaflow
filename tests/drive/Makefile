@@ -31,7 +31,7 @@ UNIT_BINS := $(UNIT_SRCS:%.c=$(BUILD_DIR)/%)
 PERF_BINS := $(PERF_SRCS:%.c=$(BUILD_DIR)/%)
 
 # Prerequisite of every test binary, so editing a sim header rebuilds them all
-DRIVE_HEADERS := $(wildcard $(ROOT)/opengigaflow/ocean/drive/*.h $(ROOT)/opengigaflow/ocean/drive/overrides/*.h)
+DRIVE_HEADERS := $(wildcard $(ROOT)/opengigaflow/ocean/drive/*.h)
 
 $(BUILD_DIR)/%: %.c include/test.h include/drive_fixture.h $(DRIVE_HEADERS)
 	mkdir -p $(BUILD_DIR)

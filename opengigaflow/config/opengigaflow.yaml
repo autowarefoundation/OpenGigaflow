@@ -73,10 +73,11 @@ env:
   red_light_train_front_margin_m: 0.3
   # Skip stop sign violation detection (metrics, reward, behavior); the sign obs still turn red/green
   disable_stop_sign_infractions: false
-  # Training light cycles (s): green ~ U(green_min, 10), yellow ~ U(yellow_min, yellow_max), red ~ U(0.3, 10); eval runs a
-  # fixed 10 / 3 / 2 cycle. GIGAFLOW used U(1, 10) / U(1.5, 2.25) with a centre-crossing test; with CARLA's tail test the
-  # yellow must cover CARLA's 2 s (Leaderboard 1 scenarios 7-9) to 3.1 s (natural) or committed slow crossings become
-  # unavoidable violations, and CARLA has no green below 5 s
+  # Training light cycles (s): green ~ U(green_min, 10), yellow ~ U(yellow_min, yellow_max), red ~ U(0.3, 10) outside
+  # multi-phase junctions (inside, a fixed 2 s all-red ends each phase); eval runs a fixed 10 / 3 / 2 cycle. GIGAFLOW
+  # used U(1, 10) / U(1.5, 2.25) with a centre-crossing test; with CARLA's tail test the yellow must cover CARLA's 2 s
+  # (Leaderboard 1 scenarios 7-9) to 3.1 s (natural) or committed slow crossings become unavoidable violations, and
+  # CARLA has no green below 5 s
   traffic_light_green_min_s: 3.0
   traffic_light_yellow_min_s: 2.0
   traffic_light_yellow_max_s: 3.0

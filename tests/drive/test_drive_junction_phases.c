@@ -1,5 +1,3 @@
-#define OPENGIGAFLOW_OVERRIDE_TRAFFIC_LIGHT_STATES "overrides/junction_phases.h"
-
 #include "include/drive_fixture.h"
 #include "include/test.h"
 

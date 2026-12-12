@@ -281,6 +281,7 @@ static const int ROAD_OFFSETS[ROAD_QUERY_CELL_COUNT][2]
 #define LANE_GRAPH_DISTANCE_NORM_M 500.0f // normalization for the GPS lane-distance feature
 
 #define TL_DEFAULT_RED_DURATION 2.0f
+#define TL_JUNCTION_ALL_RED_DURATION_S 2.0f // between the phase slots of a multi-phase junction
 #define TL_DEFAULT_YELLOW_DURATION 3.0f
 #define TL_DEFAULT_GREEN_DURATION 10.0f
 #define TL_EPISODE_DISABLE_PROB 0.20f
