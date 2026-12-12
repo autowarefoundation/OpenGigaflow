@@ -183,6 +183,7 @@ struct TrafficControlElement {
     int *controlled_lanes;
     int junction_id; // -1: light belongs to no junction
     int phase_idx;   // junction lights: 0-based slot in the junction's signal cycle; not used when junction_id is -1
+    float red_light_lateral_range_m[2]; // judged [min, max] signed offset along the stop line from its midpoint
 };
 
 struct LaneGraph {

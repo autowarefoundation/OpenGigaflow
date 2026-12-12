@@ -213,6 +213,7 @@ class DriveEnvConfig:
     stop_sign_behavior: InfractionBehavior = MISSING
     disable_red_light_infractions: bool = MISSING
     red_light_train_front_margin_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
+    red_light_own_lanes_only: bool = MISSING
     disable_stop_sign_infractions: bool = MISSING
     traffic_light_green_min_s: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     traffic_light_yellow_min_s: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
