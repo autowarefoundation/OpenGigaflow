@@ -6,7 +6,8 @@ PYTHON := .venv/bin/python
 # the C extension the Python tests import: rebuilt only when a sim source changed
 EXT_SUFFIX := $(shell $(PYTHON) -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX'))" 2>/dev/null)
 BINDING := opengigaflow/ocean/drive/binding$(EXT_SUFFIX)
-DRIVE_SOURCES := $(wildcard opengigaflow/ocean/drive/*.c) $(wildcard opengigaflow/ocean/drive/*.h) opengigaflow/ocean/env_binding.h setup.py
+DRIVE_SOURCES := $(wildcard opengigaflow/ocean/drive/*.c) $(wildcard opengigaflow/ocean/drive/*.h) \
+	$(wildcard opengigaflow/ocean/drive/overrides/*.h) opengigaflow/ocean/env_binding.h setup.py
 
 .PHONY: help test rebuild test-unit test-eval test-c test-docker-smoke
 

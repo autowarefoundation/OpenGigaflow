@@ -2327,6 +2327,11 @@ static void sample_zone_speed_limits(Drive *env) {
     }
 }
 
+// Build-time override: -DOPENGIGAFLOW_OVERRIDE_TRAFFIC_LIGHT_STATES='"<file>"' compiles that file's definition instead
+static void generate_traffic_light_states(Drive *env);
+#ifdef OPENGIGAFLOW_OVERRIDE_TRAFFIC_LIGHT_STATES
+#include OPENGIGAFLOW_OVERRIDE_TRAFFIC_LIGHT_STATES
+#else
 static void generate_traffic_light_states(Drive *env) {
     int training_mode = !env->eval_mode || env->eval_training_render;
     int disable_all = training_mode && rng_uniform_f32(&env->rng_state) < TL_EPISODE_DISABLE_PROB;
@@ -2356,6 +2361,7 @@ static void generate_traffic_light_states(Drive *env) {
         }
     }
 }
+#endif
 
 static bool check_spawn_collision(Drive *env, Agent *tmp_agent) {
     // Inflate the candidate box so agents keep SPAWN_CLEARANCE_M of gap to every neighbor
@@ -4345,6 +4351,7 @@ int c_set_stop_signs(Drive *env, int count, const float *lines, const float *hea
         tc->stop_line[5] = lines[k * 6 + 5];
         tc->heading = headings[k];
         tc->junction_id = -1;
+        tc->phase_idx = -1;
     }
     env->num_traffic_elements = new_count;
     for (int i = 0; i < env->num_total_agents; i++) {
