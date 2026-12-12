@@ -113,6 +113,10 @@ opengigaflow train train.data_dir=experiments/<run> \
     train.total_timesteps=8192 train.batch_size=2048 train.minibatch_size=1024 train.bptt_horizon=16
 ```
 
+On a GPU older than compute capability 8.0 (before the RTX 30 series), run the same command with
+`policy.fused_slot_encoder=false` instead of `train.device=cpu`; the MFU is then not logged. It takes about a minute on
+a GTX 1660 Ti.
+
 8-GPU server:
 
 ```bash
@@ -401,3 +405,16 @@ make test-docker-smoke
 `make help` (or bare `make`) prints this list. Targets call `.venv/bin/python`
 directly, so no venv activation is needed. If your interpreter lives elsewhere
 (conda, a cluster venv), override it: `make PYTHON=/path/to/python test`.
+
+## Citation
+
+```bibtex
+@misc{opengigaflow2026,
+  title        = {OpenGigaflow},
+  author       = {Charraut, Valentin and Jaeger, Bernhard and Bares, Victor and Doulazmi, Wa{\"e}l and
+                  Gupta, Aditya and Savorgnan, Riccardo and Wu, Yvonne and Mandavilli, Pragnay and Buhet, Thibault and
+                  Geiger, Andreas and Vinitsky, Eugene},
+  year         = {2026},
+  howpublished = {\url{https://github.com/OpenGigaflow/OpenGigaflow}}
+}
+```
