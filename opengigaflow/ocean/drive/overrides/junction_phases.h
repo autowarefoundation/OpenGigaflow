@@ -5,6 +5,8 @@ typedef struct {
     int phase_count;
 } JunctionCycle;
 
+#define TL_JUNCTION_ALL_RED_DURATION_S 2.0f
+
 static int traffic_light_phase_count(Drive *env, int junction_id) {
     int max_phase_idx = 0;
     for (int i = 0; i < env->num_traffic_elements; i++) {
@@ -19,28 +21,23 @@ static int traffic_light_phase_count(Drive *env, int junction_id) {
     return max_phase_idx + 1;
 }
 
-// Durations are drawn as in sample_traffic_light_cycle; only the offset range grows to phase_count slots
+// Multi-phase junctions clear with a fixed all-red; one-phase junctions keep the built-in red range
 static JunctionCycle sample_junction_cycle(Drive *env, int junction_id, int training_mode) {
     JunctionCycle junction_cycle;
-    junction_cycle.phase_count = 1;
-    if (junction_id < 0) {
+    junction_cycle.phase_count = junction_id < 0 ? 1 : traffic_light_phase_count(env, junction_id);
+    if (junction_cycle.phase_count == 1) {
         junction_cycle.slot = sample_traffic_light_cycle(env, training_mode);
         return junction_cycle;
     }
-    float dur_green, dur_yellow, dur_red;
-    if (!training_mode) {
-        dur_green = TL_DEFAULT_GREEN_DURATION;
-        dur_yellow = TL_DEFAULT_YELLOW_DURATION;
-        dur_red = TL_DEFAULT_RED_DURATION;
-    } else {
+    float dur_green = TL_DEFAULT_GREEN_DURATION;
+    float dur_yellow = TL_DEFAULT_YELLOW_DURATION;
+    if (training_mode) {
         dur_green = sample_uniform(&env->rng_state, env->traffic_light_green_min_s, TL_DEFAULT_GREEN_DURATION);
         dur_yellow = sample_uniform(&env->rng_state, env->traffic_light_yellow_min_s, env->traffic_light_yellow_max_s);
-        dur_red = sample_uniform(&env->rng_state, 0.15f * TL_DEFAULT_RED_DURATION, 5.0f * TL_DEFAULT_RED_DURATION);
     }
     junction_cycle.slot.steps_green = duration_to_steps(dur_green, env->dt);
     junction_cycle.slot.steps_yellow = duration_to_steps(dur_yellow, env->dt);
-    junction_cycle.slot.steps_red = duration_to_steps(dur_red, env->dt);
-    junction_cycle.phase_count = traffic_light_phase_count(env, junction_id);
+    junction_cycle.slot.steps_red = duration_to_steps(TL_JUNCTION_ALL_RED_DURATION_S, env->dt);
     int slot_steps = junction_cycle.slot.steps_green + junction_cycle.slot.steps_yellow + junction_cycle.slot.steps_red;
     junction_cycle.slot.offset = rng_below(&env->rng_state, junction_cycle.phase_count * slot_steps);
     return junction_cycle;
