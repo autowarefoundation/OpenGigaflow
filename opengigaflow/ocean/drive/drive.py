@@ -50,6 +50,7 @@ class Drive(opengigaflow.VecEnv):
         traffic_light_behavior="ignore",
         disable_red_light_infractions=False,
         disable_stop_sign_infractions=False,
+        exit_respawn=False,
         traffic_light_green_min_s=3.0,
         traffic_light_yellow_min_s=2.0,
         traffic_light_yellow_max_s=3.0,
@@ -81,6 +82,8 @@ class Drive(opengigaflow.VecEnv):
         num_agents=512,
         min_agents_per_env=32,
         max_agents_per_env=64,
+        min_agents_per_lane_km=0.0,
+        max_agents_per_lane_km=0.0,
         cosim_partner_slots=0,
         cosim_eval_semantics=False,
         scripted_pedestrian_ratio=0.0,
@@ -216,6 +219,11 @@ class Drive(opengigaflow.VecEnv):
         self.reward_timestep = reward_timestep
         self.reward_overspeed = reward_overspeed
         self.goal_radius = goal_radius
+        if type(exit_respawn) is not bool:
+            raise ValueError("exit_respawn must be a boolean")
+        if exit_respawn and (simulation_mode != "gigaflow" or goal_source != "route"):
+            raise ValueError("exit_respawn requires gigaflow simulation and route goals")
+        self.exit_respawn = exit_respawn
         self.min_goal_spacing = min_goal_spacing
         self.max_goal_spacing = max_goal_spacing
         self.goal_heading_max_deg = goal_heading_max_deg
@@ -283,6 +291,14 @@ class Drive(opengigaflow.VecEnv):
         self.rng = np.random.default_rng(seed)
         self.min_agents_per_env = min_agents_per_env
         self.max_agents_per_env = max_agents_per_env
+        if not 0.0 <= min_agents_per_lane_km <= max_agents_per_lane_km or (min_agents_per_lane_km == 0.0) != (
+            max_agents_per_lane_km == 0.0
+        ):
+            raise ValueError("agents per lane km must be both 0 or satisfy 0 < min <= max")
+        if min_agents_per_lane_km > 0.0 and simulation_mode != "gigaflow":
+            raise ValueError("agents per lane km requires gigaflow simulation")
+        self.min_agents_per_lane_km = float(min_agents_per_lane_km)
+        self.max_agents_per_lane_km = float(max_agents_per_lane_km)
         # Co-sim: static agent slots per env owned by the external simulator (never spawned or stepped).
         self.cosim_partner_slots = int(cosim_partner_slots)
         if self.cosim_partner_slots < 0:
@@ -433,6 +449,9 @@ class Drive(opengigaflow.VecEnv):
             self.map_files = cache_domain_map_files(self.map_files[:num_maps], cache_domain_share)
             num_maps = len(self.map_files)
             self.num_maps = num_maps
+        self.map_lane_km = None
+        if self.min_agents_per_lane_km > 0.0:
+            self.map_lane_km = [binding.map_drivable_lane_km(path) for path in self.map_files[: self.num_maps]]
 
         self.simulation_mode = {
             "gigaflow": binding.SIMULATION_MODE_GIGAFLOW,
@@ -497,6 +516,9 @@ class Drive(opengigaflow.VecEnv):
             seed=self.random_seed,
             min_agents_per_env=self.min_agents_per_env,
             max_agents_per_env=self.max_agents_per_env,
+            min_agents_per_lane_km=self.min_agents_per_lane_km,
+            max_agents_per_lane_km=self.max_agents_per_lane_km,
+            map_lane_km=self.map_lane_km,
             num_eval_scenarios=self.current_num_eval_scenarios,
             eval_map_indices=None if self.eval_map_indices is None else self.eval_map_indices[pair_start:],
         )
@@ -541,6 +563,7 @@ class Drive(opengigaflow.VecEnv):
 
     def _env_init_kwargs(self, map_file, max_agents):
         return {
+            "exit_respawn": self.exit_respawn,
             "reward_goal": self.reward_goal,
             "reward_collision": self.reward_collision,
             "reward_offroad": self.reward_offroad,
@@ -741,6 +764,10 @@ class Drive(opengigaflow.VecEnv):
             self.rewards[:] = 0
             self.terminals[:] = 0
         return (self.observations, self.rewards, self.terminals, self.truncations, info)
+
+    def get_boundary_flow(self):
+        """Return counts for the current sub-environment episodes, including physical cars excluded from PPO."""
+        return binding.vec_boundary_flow(self.c_envs)
 
     def get_global_agent_state(self, include_static=False):
         """World-frame pose, id and size, env by env: its active agents, then (include_static) its static agents."""
