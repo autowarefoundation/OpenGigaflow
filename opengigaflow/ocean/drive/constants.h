@@ -269,6 +269,7 @@ static const int ROAD_OFFSETS[ROAD_QUERY_CELL_COUNT][2]
 #define Z_QUERY_CELL_COUNT 9 // 3x3 cell neighborhood
 
 #define MAX_GOALS 20
+#define METERS_PER_KM 1000.0
 #define MAX_ROUTE_LENGTH 64
 #define ROUTE_TARGET_DISTANCE 1000.0f
 #define ROUTE_EXIT_MAX_CANDIDATES 5

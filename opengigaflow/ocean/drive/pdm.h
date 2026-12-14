@@ -174,8 +174,10 @@ static float pdm_extend_route(Drive *env, Agent *agent, IDMLaneProjection *proje
         return distance_meters;
     }
 
-    free(agent->route);
-    agent->route = (int *) malloc(route_length * sizeof(int));
+    if (!env->exit_respawn) {
+        free(agent->route);
+        agent->route = (int *) malloc(route_length * sizeof(int));
+    }
     memcpy(agent->route, extended_route, route_length * sizeof(int));
     agent->route_length = route_length;
     agent->current_route_idx = 0;
