@@ -47,7 +47,7 @@ env:
   stopped_vehicle_stop_line_clearance_m: 10.0
   stopped_vehicle_branch_clearance_m: 5.0
   stopped_vehicle_edge_margin_m: 0.3
-  stopped_vehicle_traffic_side: left
+  stopped_vehicle_traffic_side: auto
   # Gigaflow dynamics randomization: per-step brownian pose buffeting (std in meters / degrees); 0 disables
   pose_noise_xy_m: 0.025
   pose_noise_yaw_deg: 0.25

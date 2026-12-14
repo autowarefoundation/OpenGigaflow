@@ -10,7 +10,6 @@ CARLA_OVERRIDES = [
     "env.stopped_vehicle_count=0",
     "env.stopped_vehicle_stop_line_clearance_m=40.0",
     "env.stopped_vehicle_branch_clearance_m=20.0",
-    "env.stopped_vehicle_traffic_side=auto",
     "env.speed_limit_random_prob=1.0",
     "env.red_light_own_lanes_only=false",
     "env.exit_respawn=false",
