@@ -11,7 +11,7 @@ tag: null
 policy_name: Drive
 vec:
   backend: Multiprocessing
-  num_envs: 128
+  num_envs: 4
   num_workers: auto
   batch_size: auto
   seed: 42
@@ -20,14 +20,14 @@ env:
   # Options: "gigaflow", "replay"
   simulation_mode: gigaflow
   # Total number of agents in the environments
-  num_agents: 1024
+  num_agents: 4096
   # GIGAFLOW-specific: minimum/maximum number of agents per environment
-  min_agents_per_env: 1
-  max_agents_per_env: 150
+  min_agents_per_env: 32
+  max_agents_per_env: 4096
   # GIGAFLOW-specific: > 0 sizes each env by its map, drivable lane km times a density drawn from [min, max],
   # within [min_agents_per_env, max_agents_per_env]; 0 draws the agent count from that range instead
-  min_agents_per_lane_km: 0.0
-  max_agents_per_lane_km: 0.0
+  min_agents_per_lane_km: 5.0
+  max_agents_per_lane_km: 10.0
   # Time delta between steps in seconds
   dt: 0.3
   # Base forward speed cap
@@ -43,18 +43,18 @@ env:
   # reset on curb-side drivable lanes outside junction lanes, at least the clearances away from any stop line and lane
   # branch/merge point, shifted curbward until the edge margin inside the lane boundary. stopped_vehicle_traffic_side
   # (auto/left/right) puts the curb on that side of the travel direction; auto infers it per map from opposing lanes
-  stopped_vehicle_count: 0
-  stopped_vehicle_stop_line_clearance_m: 40.0
-  stopped_vehicle_branch_clearance_m: 20.0
+  stopped_vehicle_count: 20
+  stopped_vehicle_stop_line_clearance_m: 10.0
+  stopped_vehicle_branch_clearance_m: 5.0
   stopped_vehicle_edge_margin_m: 0.3
-  stopped_vehicle_traffic_side: auto
+  stopped_vehicle_traffic_side: left
   # Gigaflow dynamics randomization: per-step brownian pose buffeting (std in meters / degrees); 0 disables
   pose_noise_xy_m: 0.025
   pose_noise_yaw_deg: 0.25
   # Speed-limit randomization (needs SPDZONE1 maps): per episode, with this probability every speed zone shifts its
   # posted limit by one uniform offset in +-delta, clipped to [min, max]; junction lanes inherit the min over entries.
   # m/s: 9.72 = 35 km/h, 1.39 = 5 km/h, 36.11 = 130 km/h. 0 disables.
-  speed_limit_random_prob: 1.0
+  speed_limit_random_prob: 0.0
   speed_limit_random_delta_mps: 9.72
   speed_limit_random_min_mps: 1.39
   speed_limit_random_max_mps: 36.11
@@ -77,12 +77,12 @@ env:
   red_light_train_front_margin_m: 0.3
   # A red-light line reaches 15 m past each end so it cannot be driven around. true ends it, on each side, at the near
   # edge of the first same-direction lane that follows another light, so lanes sharing a stop line keep their own signal
-  red_light_own_lanes_only: false
+  red_light_own_lanes_only: true
   # Skip stop sign violation detection (metrics, reward, behavior); the sign obs still turn red/green
   disable_stop_sign_infractions: false
   # Cars crossing the end of a lane without successors leave, and their slot re-enters at a lane without
   # predecessors (gigaflow + route goals); for maps with open road ends, converted with --no-cap-dead-ends
-  exit_respawn: false
+  exit_respawn: true
   # Training light cycles (s): green ~ U(green_min, 10), yellow ~ U(yellow_min, yellow_max), red ~ U(0.3, 10) outside
   # multi-phase junctions (inside, a fixed 2 s all-red ends each phase); eval runs a fixed 10 / 3 / 2 cycle. GIGAFLOW
   # used U(1, 10) / U(1.5, 2.25) with a centre-crossing test; with CARLA's tail test the yellow must cover CARLA's 2 s
@@ -96,7 +96,7 @@ env:
   # Load all configured maps before fork so workers inherit shared geometry
   preload_map_cache: true
   # Precompute neighboring road entities for observation queries
-  use_neighbor_cache: true
+  use_neighbor_cache: false
   # Number of steps before reset; keep it off multiples of train.bptt_horizon so episode ends don't all land on the unused last buffer slot
   scenario_length: 1200
   # Frequency of resampling scenario (in steps), 0 to disable
@@ -138,10 +138,10 @@ env:
   eval_training_render: false
   # --- Goal / Target ---
   # Goal regeneration policy - options: "finite" (regen full set when all reached), "rolling" (sliding window)
-  goal_regen_mode: "finite"
+  goal_regen_mode: "rolling"
   # How the goal set is seeded - options: "route" (agent forward route), "map" (uniform free-roam),
   # replay only: "gt" (raw logged trajectory points), "gt_map" (logged points snapped to the nearest lane center)
-  goal_source: map
+  goal_source: route
   # Meters around goal to be considered "reached"
   goal_radius: 2.0
   # Maximum speed at final waypoint to count goal reward; pinned under reward_randomization too (GIGAFLOW v_goal = 3)
@@ -149,10 +149,10 @@ env:
   # true: the final goal is only consumed below goal speed (GIGAFLOW R_goal); false: consumed on entry, reward gated
   goal_reach_requires_speed: true
   # Number of target waypoints in the observation (including goal)
-  num_goals: 3
+  num_goals: 2
   # Waypoint spacing range in meters when building path
   min_goal_spacing: 20.0
-  max_goal_spacing: 200.0
+  max_goal_spacing: 50.0
   # Map goal source only: max lane-heading change (deg) between successive waypoints, re-sampling spacing
   # up to GOAL_HEADING_MAX_ATTEMPTS times (GIGAFLOW uses 60). 0 disables.
   goal_heading_max_deg: 60.0
@@ -198,7 +198,7 @@ env:
   # --- Observation normalization ---
   obs_norm_speed_mps: 60.0
   # num_goals * max_goal_spacing; goals beyond this collapse to a unit direction vector
-  obs_norm_goal_offset_m: 600.0
+  obs_norm_goal_offset_m: 100.0
   obs_norm_xy_offset_m: 200.0
   obs_norm_veh_length_m: 10.0
   obs_norm_veh_width_m: 5.0
@@ -291,7 +291,7 @@ train:
   rollout_dtype: float16
   total_timesteps: 1000000000000
   learning_rate: 0.0005
-  gamma: 0.999
+  gamma: 0.99
   gae_lambda: 0.95
   update_epochs: 3
   clip_coef: 0.2
@@ -314,12 +314,12 @@ train:
   adam_weight_decay: 0.01
   data_dir: experiments
   resume_state_path: null
-  checkpoint_interval: 50
+  checkpoint_interval: 20
   # auto = vec.num_envs * env.num_agents * bptt_horizon
   batch_size: auto
   # Lower bound on the batch size in transitions. Null means no lower bound.
   min_batch_size: null
-  minibatch_size: 393216
+  minibatch_size: 65536
   # Accumulate gradients above this size
   max_minibatch_size: 393216
   # Skip each PPO epoch's leftover minibatch (fewer than minibatch_size transitions) unless it is the only one

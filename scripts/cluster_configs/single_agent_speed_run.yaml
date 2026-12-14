@@ -67,3 +67,17 @@ train.checkpoint_interval: 500
 wandb: True
 wandb_project: nightly-single
 wandb_group: nightly-single
+# the defaults are the Lanelet2 open-map recipe; Town10HD keeps the CARLA settings
+env.min_agents_per_env: 1
+env.min_agents_per_lane_km: 0.0
+env.max_agents_per_lane_km: 0.0
+env.stopped_vehicle_count: 0
+env.speed_limit_random_prob: 1.0
+env.red_light_own_lanes_only: false
+env.exit_respawn: false
+env.use_neighbor_cache: true
+env.goal_regen_mode: finite
+env.goal_source: map
+env.max_goal_spacing: 200.0
+env.obs_norm_goal_offset_m: 600.0
+train.gamma: 0.999
