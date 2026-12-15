@@ -198,7 +198,6 @@ class DriveEnvConfig:
     conditioning_speed_scale: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     spawn_lateral_offset_max_frac: float = _constrained_field(PROBABILITY_CONSTRAINT)
     spawn_heading_max_deg: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
-    stopped_vehicle_count: int = _constrained_field(NONNEGATIVE_INT_CONSTRAINT)
     min_stopped_vehicles_per_lane_km: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     max_stopped_vehicles_per_lane_km: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     stopped_vehicle_stop_line_clearance_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
@@ -530,8 +529,6 @@ def _validate_cross_field_constraints(config, context):
             "env.min_stopped_vehicles_per_lane_km",
             "and env.max_stopped_vehicles_per_lane_km must both be 0 or both > 0",
         )
-    if env["max_stopped_vehicles_per_lane_km"] > 0.0 and env["stopped_vehicle_count"] > 0:
-        _raise_config_error(context, "env.stopped_vehicle_count", "must be 0 when stopped vehicles per lane km are set")
     if env["init_step"] >= env["scenario_length"]:
         _raise_config_error(context, "env.init_step", "must be smaller than env.scenario_length")
     if env["min_goal_spacing"] > env["max_goal_spacing"]:

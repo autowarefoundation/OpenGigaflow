@@ -128,21 +128,3 @@ def test_parked_density_is_drawn_per_env_within_its_range(two_km_road):
         assert 3 * 2 <= binding.vec_get_static_agent_count(env.c_envs) <= 3 * 12
     finally:
         env.close()
-
-
-def test_parked_density_replaces_a_fixed_parked_count(two_km_road):
-    with pytest.raises(ValueError, match="replace stopped_vehicle_count"):
-        Drive(
-            map_dir=str(two_km_road),
-            num_maps=1,
-            num_agents=25,
-            min_agents_per_env=1,
-            max_agents_per_env=64,
-            simulation_mode="gigaflow",
-            goal_source="route",
-            scenario_length=32,
-            stopped_vehicle_count=5,
-            min_stopped_vehicles_per_lane_km=1.0,
-            max_stopped_vehicles_per_lane_km=1.0,
-            seed=42,
-        )

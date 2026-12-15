@@ -46,7 +46,8 @@ CLEAN_EVAL_OVERRIDES = {
     "speed_limit_random_prob": 0.0,
     "stagger_first_episode": False,
     "scripted_pedestrian_ratio": 0.0,
-    "stopped_vehicle_count": 0,  # cosim_partner_slots excludes parked vehicles; such a checkpoint must still load
+    "min_stopped_vehicles_per_lane_km": 0.0,  # cosim_partner_slots excludes parked vehicles; such a checkpoint must still load
+    "max_stopped_vehicles_per_lane_km": 0.0,
 }
 
 
@@ -88,6 +89,7 @@ RETIRED_TRAINING_SETTINGS = (
     ("env", "phantom_braking_freeze_steering"),
     ("env", "red_light_train_rear_margin_m"),
     ("env", "traffic_light_junction_phases"),
+    ("env", "stopped_vehicle_count"),
 )
 RETIRED_SECTIONS = ("rnn",)
 
