@@ -9,6 +9,7 @@ from opengigaflow.config_schema import validate_opengigaflow_config
 from opengigaflow.ocean.drive import binding
 from opengigaflow.ocean.drive.drive import Drive
 from opengigaflow.rl import known_cli_overrides, load_config
+from tests.carla_config import CARLA_OVERRIDES
 
 
 VERBOSITY = 0
@@ -33,7 +34,7 @@ class TestDriveConfig(unittest.TestCase):
         self.assertEqual(args["train"]["learning_rate"], 0.5)
 
     def test_obs_stride_validation(self):
-        args = load_config("opengigaflow", overrides=[])
+        args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
         args["env"]["obs_lane_stride"] = 0
         with self.assertRaisesRegex(opengigaflow.APIUsageError, "obs_lane_stride"):
             validate_opengigaflow_config(args, "test")
@@ -67,7 +68,7 @@ class TestDriveConfig(unittest.TestCase):
         )
 
     def test_training_performance_defaults(self):
-        args = load_config("opengigaflow", overrides=[])
+        args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
         self.assertTrue(args["train"]["compile"])
         self.assertEqual(args["train"]["precision"], "bfloat16")
 

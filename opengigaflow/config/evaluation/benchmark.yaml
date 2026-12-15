@@ -41,6 +41,11 @@ env:
   stagger_first_episode: false
   scripted_pedestrian_ratio: 0.0
   stopped_vehicle_count: 0  # a checkpoint's training count would change the benchmarks and abort the replay ones
+  # the training defaults target open Lanelet2 maps; the benchmarks keep their own agent counts and red-light lines
+  exit_respawn: false
+  red_light_own_lanes_only: false
+  min_agents_per_lane_km: 0.0
+  max_agents_per_lane_km: 0.0
 
 benchmarks:
   - name: selfplay

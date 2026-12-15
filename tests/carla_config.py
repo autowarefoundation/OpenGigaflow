@@ -1,0 +1,25 @@
+"""Overrides that restore, on top of the Lanelet2 recipe defaults of opengigaflow.yaml, the settings the CARLA-map tests were written for."""
+
+CARLA_OVERRIDES = [
+    "vec.num_envs=128",
+    "env.num_agents=1024",
+    "env.min_agents_per_env=1",
+    "env.max_agents_per_env=150",
+    "env.min_agents_per_lane_km=0.0",
+    "env.max_agents_per_lane_km=0.0",
+    "env.stopped_vehicle_count=0",
+    "env.stopped_vehicle_stop_line_clearance_m=40.0",
+    "env.stopped_vehicle_branch_clearance_m=20.0",
+    "env.speed_limit_random_prob=1.0",
+    "env.red_light_own_lanes_only=false",
+    "env.exit_respawn=false",
+    "env.use_neighbor_cache=true",
+    "env.goal_regen_mode=finite",
+    "env.goal_source=map",
+    "env.num_goals=3",
+    "env.max_goal_spacing=200.0",
+    "env.obs_norm_goal_offset_m=600.0",
+    "train.gamma=0.999",
+    "train.checkpoint_interval=50",
+    "train.minibatch_size=393216",
+]

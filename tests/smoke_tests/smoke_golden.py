@@ -6,6 +6,7 @@ import os
 import numpy as np
 
 from opengigaflow.rl import load_config
+from tests.carla_config import CARLA_OVERRIDES
 
 
 SEED = 42
@@ -21,7 +22,7 @@ INFRACTION_KEYS = ("collision_rate", "offroad_rate")
 
 
 def build_config(num_envs):
-    args = load_config("opengigaflow", overrides=[])
+    args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
     # Serial, as Multiprocessing's recv order is host-dependent; it steps batch_size (auto: num_envs // 2) envs
     args["vec"].update({"backend": "Serial", "num_envs": num_envs, "seed": SEED})
     args["env"].update(
