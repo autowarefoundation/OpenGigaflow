@@ -808,6 +808,22 @@ static int my_init(Drive *env, PyObject *kwargs) {
             STOPPED_VEHICLE_MAX_COUNT);
         return -1;
     }
+    env->train_bus_ratio = (float) unpack(kwargs, "train_bus_ratio");
+    env->eval_bus_ratio = (float) unpack(kwargs, "eval_bus_ratio");
+    env->bus_length_min_m = (float) unpack(kwargs, "bus_length_min_m");
+    env->bus_length_max_m = (float) unpack(kwargs, "bus_length_max_m");
+    env->bus_width_min_m = (float) unpack(kwargs, "bus_width_min_m");
+    env->bus_width_max_m = (float) unpack(kwargs, "bus_width_max_m");
+    bool bus_valid = env->train_bus_ratio >= 0.0f && env->train_bus_ratio <= 1.0f && env->eval_bus_ratio >= 0.0f
+        && env->eval_bus_ratio <= 1.0f && env->bus_length_min_m > 0.0f && env->bus_length_min_m <= env->bus_length_max_m
+        && isfinite(env->bus_length_max_m) && env->bus_width_min_m > 0.0f && env->bus_width_min_m <= env->bus_width_max_m
+        && env->bus_width_max_m <= env->bus_length_min_m;
+    if (!bus_valid) {
+        PyErr_SetString(
+            PyExc_ValueError,
+            "buses need train/eval ratios in [0, 1] and finite 0 < width min <= width max <= length min <= length max");
+        return -1;
+    }
     env->reward_conditioning = (bool) unpack(kwargs, "reward_conditioning");
     env->reward_randomization = (bool) unpack(kwargs, "reward_randomization");
     env->compute_eval_metrics = (bool) unpack(kwargs, "compute_eval_metrics");

@@ -92,6 +92,12 @@ class Drive(opengigaflow.VecEnv):
         stopped_vehicle_stop_line_clearance_m=40.0,
         stopped_vehicle_branch_clearance_m=20.0,
         stopped_vehicle_edge_margin_m=0.3,
+        train_bus_ratio=0.0,
+        eval_bus_ratio=0.0,
+        bus_length_min_m=7.0,
+        bus_length_max_m=11.5,
+        bus_width_min_m=2.1,
+        bus_width_max_m=2.5,
         stopped_vehicle_traffic_side="auto",
         simulation_mode="gigaflow",
         termination_mode=False,
@@ -326,6 +332,12 @@ class Drive(opengigaflow.VecEnv):
         self.stopped_vehicle_stop_line_clearance_m = float(stopped_vehicle_stop_line_clearance_m)
         self.stopped_vehicle_branch_clearance_m = float(stopped_vehicle_branch_clearance_m)
         self.stopped_vehicle_edge_margin_m = float(stopped_vehicle_edge_margin_m)
+        self.train_bus_ratio = float(train_bus_ratio)
+        self.eval_bus_ratio = float(eval_bus_ratio)
+        self.bus_length_min_m = float(bus_length_min_m)
+        self.bus_length_max_m = float(bus_length_max_m)
+        self.bus_width_min_m = float(bus_width_min_m)
+        self.bus_width_max_m = float(bus_width_max_m)
         self.stopped_vehicle_traffic_side = {
             "auto": binding.TRAFFIC_SIDE_AUTO,
             "left": binding.TRAFFIC_SIDE_LEFT,
@@ -638,6 +650,12 @@ class Drive(opengigaflow.VecEnv):
             "stopped_vehicle_stop_line_clearance_m": self.stopped_vehicle_stop_line_clearance_m,
             "stopped_vehicle_branch_clearance_m": self.stopped_vehicle_branch_clearance_m,
             "stopped_vehicle_edge_margin_m": self.stopped_vehicle_edge_margin_m,
+            "train_bus_ratio": self.train_bus_ratio,
+            "eval_bus_ratio": self.eval_bus_ratio,
+            "bus_length_min_m": self.bus_length_min_m,
+            "bus_length_max_m": self.bus_length_max_m,
+            "bus_width_min_m": self.bus_width_min_m,
+            "bus_width_max_m": self.bus_width_max_m,
             "stopped_vehicle_traffic_side": self.stopped_vehicle_traffic_side,
             "init_step": self.init_step,
             "init_step_min_horizon": self.init_step_min_horizon,

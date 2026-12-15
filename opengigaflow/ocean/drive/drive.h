@@ -159,6 +159,12 @@ struct Drive {
     float stopped_vehicle_stop_line_clearance_m;
     float stopped_vehicle_branch_clearance_m;
     float stopped_vehicle_edge_margin_m;
+    float train_bus_ratio; // share of spawns given a bus-sized box instead of the train/eval size ranges
+    float eval_bus_ratio;
+    float bus_length_min_m;
+    float bus_length_max_m;
+    float bus_width_min_m;
+    float bus_width_max_m;
     int stopped_vehicle_first_agent_idx;
     int stopped_vehicle_candidate_count;
     StoppedVehicleCandidate *stopped_vehicle_candidates;
@@ -3372,7 +3378,14 @@ static bool spawn_agent(Drive *env, int agent_idx, int num_agents) {
     agent->mark_as_expert = 0;
 
     float spawn_length, spawn_width, spawn_edge_clearance_m;
-    if (env->eval_mode && !env->eval_training_render) {
+    bool eval_spawn = env->eval_mode && !env->eval_training_render;
+    float bus_ratio = eval_spawn ? env->eval_bus_ratio : env->train_bus_ratio;
+    bool spawn_bus = bus_ratio > 0.0f && sample_uniform(&env->rng_state, 0.0f, 1.0f) < bus_ratio;
+    if (spawn_bus) {
+        spawn_length = sample_uniform(&env->rng_state, env->bus_length_min_m, env->bus_length_max_m);
+        spawn_width = sample_uniform(&env->rng_state, env->bus_width_min_m, env->bus_width_max_m);
+        spawn_edge_clearance_m = eval_spawn ? EVAL_SPAWN_EDGE_CLEARANCE_M : 0.0f;
+    } else if (eval_spawn) {
         spawn_length = sample_uniform(&env->rng_state, EVAL_SPAWN_LENGTH_MIN_M, EVAL_SPAWN_LENGTH_MAX_M);
         spawn_width = sample_uniform(&env->rng_state, EVAL_SPAWN_WIDTH_MIN_M, EVAL_SPAWN_WIDTH_MAX_M);
         spawn_edge_clearance_m = EVAL_SPAWN_EDGE_CLEARANCE_M;

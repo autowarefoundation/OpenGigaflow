@@ -48,6 +48,13 @@ env:
   stopped_vehicle_branch_clearance_m: 5.0
   stopped_vehicle_edge_margin_m: 0.3
   stopped_vehicle_traffic_side: auto
+  # Share of train / eval spawns given a bus-sized box in the ranges below (j6_gen2 is 7.2 m, erga 10.9 m long)
+  train_bus_ratio: 0.0
+  eval_bus_ratio: 0.0
+  bus_length_min_m: 7.0
+  bus_length_max_m: 11.5
+  bus_width_min_m: 2.1
+  bus_width_max_m: 2.5
   # Gigaflow dynamics randomization: per-step brownian pose buffeting (std in meters / degrees); 0 disables
   pose_noise_xy_m: 0.025
   pose_noise_yaw_deg: 0.25
