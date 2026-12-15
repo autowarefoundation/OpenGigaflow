@@ -150,11 +150,11 @@ static const float STEERING_VALUES[NUM_STEERING_ACTIONS]
 #define MAX_SPAWN_ATTEMPTS 30
 #define SPAWN_HEIGHT_M 1.5f
 #define TRAIN_SPAWN_LENGTH_MIN_M 0.8f
-#define TRAIN_SPAWN_LENGTH_MAX_M 7.0f
+#define TRAIN_SPAWN_LENGTH_MAX_M 12.0f
 #define TRAIN_SPAWN_WIDTH_MIN_M 0.8f
 #define TRAIN_SPAWN_WIDTH_MAX_M 3.0f
 #define EVAL_SPAWN_LENGTH_MIN_M 2.0f // eval spawns car-sized boxes
-#define EVAL_SPAWN_LENGTH_MAX_M 5.5f
+#define EVAL_SPAWN_LENGTH_MAX_M 12.0f
 #define EVAL_SPAWN_WIDTH_MIN_M 1.5f
 #define EVAL_SPAWN_WIDTH_MAX_M 2.5f
 #define EVAL_SPAWN_EDGE_CLEARANCE_M 0.5f // Rear swing on a first full-lock turn must not clip the road edge

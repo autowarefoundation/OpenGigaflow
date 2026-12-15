@@ -219,8 +219,8 @@ def test_score_follows_the_slot_across_exits(open_road, ending, expected_exits, 
     try:
         env.reset(seed=42)
         actions = np.zeros_like(env.actions)
-        # At x=3 the second car blocks the only entrance. At x=18 it leaves it clear.
-        place(env, 1, 3 if ending == "waiting_after_one" else 18)
+        # At x=3 the second car blocks the only entrance. At x=30 it leaves it clear even at bus length.
+        place(env, 1, 3 if ending == "waiting_after_one" else 30)
         place(env, 0, 79, speed=8)
         env.step(actions)
         if expected_exits == 2:
