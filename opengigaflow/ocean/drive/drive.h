@@ -4849,14 +4849,11 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
     agent->metrics_array[COMFORT_VIOLATION_IDX] = (float) (accel_violation + jerk_violation);
 
     // infraction flags are exclusive, by priority: offroad, collision, red light, stop sign
+    int car_collided_with_index = -1;
     if (is_offroad) {
         agent->metrics_array[OFFROAD_IDX] = 1.0f;
         apply_infraction_behavior(agent, env->offroad_behavior);
-        return;
-    }
-
-    int car_collided_with_index = collision_check(env, agent_idx);
-    if (car_collided_with_index != -1) {
+    } else if ((car_collided_with_index = collision_check(env, agent_idx)) != -1) {
         agent->metrics_array[COLLISION_IDX] = 1.0f;
         if (agent->first_collision_partner_idx == -1) {
             agent->first_collision_partner_idx = car_collided_with_index;
@@ -4866,21 +4863,20 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
             agent->metrics_array[AT_FAULT_COLLISION_IDX] = 1.0f;
         }
         apply_infraction_behavior(agent, env->collision_behavior);
-        return;
-    }
-
-    if (env->traffic_lights_enabled && env->obs_slots_traffic_controls_n && !env->disable_red_light_infractions
+    } else if (
+        env->traffic_lights_enabled && env->obs_slots_traffic_controls_n && !env->disable_red_light_infractions
         && check_red_light_violation(env, agent_idx)) {
         agent->metrics_array[RED_LIGHT_IDX] = 1.0f;
         apply_infraction_behavior(agent, env->traffic_light_behavior);
-        return;
-    }
-
-    // the stop sign state updates even with its infractions disabled, so the sign obs stay identical
-    if (env->stop_signs_enabled && env->obs_slots_traffic_controls_n && update_stop_sign_state(env, agent_idx)
+    } else if (
+        // the stop sign state updates even with its infractions disabled, so the sign obs stay identical
+        env->stop_signs_enabled && env->obs_slots_traffic_controls_n && update_stop_sign_state(env, agent_idx)
         && !env->disable_stop_sign_infractions) {
         agent->metrics_array[STOP_SIGN_IDX] = 1.0f;
         apply_infraction_behavior(agent, env->stop_sign_behavior);
+    }
+    // an ignored infraction must not hide a goal driven through meanwhile
+    if (agent->stopped) {
         return;
     }
 
