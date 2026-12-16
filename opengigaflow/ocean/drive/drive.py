@@ -88,7 +88,8 @@ class Drive(opengigaflow.VecEnv):
         cosim_partner_slots=0,
         cosim_eval_semantics=False,
         scripted_pedestrian_ratio=0.0,
-        stopped_vehicle_count=0,
+        min_stopped_vehicles_per_lane_km=0.0,
+        max_stopped_vehicles_per_lane_km=0.0,
         stopped_vehicle_stop_line_clearance_m=40.0,
         stopped_vehicle_branch_clearance_m=20.0,
         stopped_vehicle_edge_margin_m=0.3,
@@ -317,12 +318,17 @@ class Drive(opengigaflow.VecEnv):
             raise ValueError(f"scripted_pedestrian_ratio must be finite and >= 0. Got: {scripted_pedestrian_ratio}")
         if self.scripted_pedestrian_ratio > 0.0 and (simulation_mode != "gigaflow" or self.cosim_partner_slots > 0):
             raise ValueError("scripted_pedestrian_ratio > 0 needs gigaflow simulation_mode without cosim_partner_slots")
-        # Parked vehicles per env, re-placed on curb-side lanes away from junctions at every reset.
-        self.stopped_vehicle_count = int(stopped_vehicle_count)
-        if self.stopped_vehicle_count < 0:
-            raise ValueError(f"stopped_vehicle_count must be >= 0. Got: {stopped_vehicle_count}")
-        if self.stopped_vehicle_count > 0 and (simulation_mode != "gigaflow" or self.cosim_partner_slots > 0):
-            raise ValueError("stopped_vehicle_count needs gigaflow simulation_mode without cosim_partner_slots")
+        # Parked vehicles per env: a density drawn per env times its map's drivable lane km, re-placed at every reset.
+        self.min_stopped_vehicles_per_lane_km = float(min_stopped_vehicles_per_lane_km)
+        self.max_stopped_vehicles_per_lane_km = float(max_stopped_vehicles_per_lane_km)
+        if not 0.0 <= self.min_stopped_vehicles_per_lane_km <= self.max_stopped_vehicles_per_lane_km or (
+            self.min_stopped_vehicles_per_lane_km == 0.0
+        ) != (self.max_stopped_vehicles_per_lane_km == 0.0):
+            raise ValueError("stopped vehicles per lane km need both 0 or 0 < min <= max")
+        if self.max_stopped_vehicles_per_lane_km > 0.0 and (
+            simulation_mode != "gigaflow" or self.cosim_partner_slots > 0
+        ):
+            raise ValueError("stopped vehicles per lane km need gigaflow simulation_mode without cosim_partner_slots")
         self.stopped_vehicle_stop_line_clearance_m = float(stopped_vehicle_stop_line_clearance_m)
         self.stopped_vehicle_branch_clearance_m = float(stopped_vehicle_branch_clearance_m)
         self.stopped_vehicle_edge_margin_m = float(stopped_vehicle_edge_margin_m)
@@ -456,6 +462,12 @@ class Drive(opengigaflow.VecEnv):
         self.map_lane_km = None
         if self.min_agents_per_lane_km > 0.0:
             self.map_lane_km = [binding.map_drivable_lane_km(path) for path in self.map_files[: self.num_maps]]
+        self.stopped_vehicle_lane_km_by_map = {}
+        if self.max_stopped_vehicles_per_lane_km > 0.0:
+            self.stopped_vehicle_lane_km_by_map = {
+                path: binding.map_drivable_lane_km(path) for path in self.map_files[: self.num_maps]
+            }
+        self.stopped_vehicle_rng = np.random.default_rng(seed)
 
         self.simulation_mode = {
             "gigaflow": binding.SIMULATION_MODE_GIGAFLOW,
@@ -565,6 +577,14 @@ class Drive(opengigaflow.VecEnv):
         self._preloaded_map_cache_kwargs = preload_kwargs
         return cached
 
+    def _stopped_vehicle_count(self, map_file):
+        if self.max_stopped_vehicles_per_lane_km == 0.0:
+            return 0
+        density = self.stopped_vehicle_rng.uniform(
+            self.min_stopped_vehicles_per_lane_km, self.max_stopped_vehicles_per_lane_km
+        )
+        return int(round(density * self.stopped_vehicle_lane_km_by_map[map_file]))
+
     def _env_init_kwargs(self, map_file, max_agents):
         return {
             "exit_respawn": self.exit_respawn,
@@ -634,7 +654,7 @@ class Drive(opengigaflow.VecEnv):
             "cosim_partner_slots": self.cosim_partner_slots,
             "cosim_eval_semantics": self.cosim_eval_semantics,
             "scripted_pedestrian_slots": self._scripted_pedestrian_slots(max_agents),
-            "stopped_vehicle_count": self.stopped_vehicle_count,
+            "stopped_vehicle_count": self._stopped_vehicle_count(map_file),
             "stopped_vehicle_stop_line_clearance_m": self.stopped_vehicle_stop_line_clearance_m,
             "stopped_vehicle_branch_clearance_m": self.stopped_vehicle_branch_clearance_m,
             "stopped_vehicle_edge_margin_m": self.stopped_vehicle_edge_margin_m,
