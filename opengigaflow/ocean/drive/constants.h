@@ -279,6 +279,7 @@ static const int ROAD_OFFSETS[ROAD_QUERY_CELL_COUNT][2]
 // Max snap distance from an externally-set (co-sim) goal waypoint to its lane; route goals are
 // already lane-centered upstream, so anything farther is off the drivable network -> no lane.
 #define GOAL_LANE_SNAP_MAX_DIST_M 6.0f
+#define GOAL_PASS_LATERAL_MAX_M 3.0f
 #define GOAL_LANE_ALIGN_SIN_LIMIT 0.7071f // sin(45 deg): reject > 45 deg divergence mod 180
 #define GOAL_LANE_ALIGN_COS_MIN 0.0f      // cos(90 deg): reject lanes not generally co-directional
 #define LANE_GRAPH_DISTANCE_NORM_M 500.0f // normalization for the GPS lane-distance feature
