@@ -274,6 +274,7 @@ static const int ROAD_OFFSETS[ROAD_QUERY_CELL_COUNT][2]
 #define MAX_ROUTE_LENGTH 64
 #define ROUTE_TARGET_DISTANCE 1000.0f
 #define ROUTE_EXIT_MAX_CANDIDATES 5
+#define EXIT_CROSSING_HALF_WIDTH_MIN_M 3.5f // lane ends are often recorded about 1 m wide
 #define GOAL_HEADING_MAX_ATTEMPTS 8
 // Max snap distance from an externally-set (co-sim) goal waypoint to its lane; route goals are
 // already lane-centered upstream, so anything farther is off the drivable network -> no lane.
