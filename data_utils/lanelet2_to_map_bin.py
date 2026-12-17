@@ -581,6 +581,21 @@ def convert(input_path, cap_dead_ends):
                 <= CONTROLLED_LANE_START_MAX_DIST_M
             ]
             if not controlled:
+                # A stop line inside a lanelet (before a crosswalk, say) starts no lane: the referencing lanes whose
+                # centreline crosses it are the ones it stops, so the light is kept instead of dropped.
+                controlled = [
+                    lane_idx
+                    for lane_idx in referencing
+                    if any(
+                        segment_intersection(
+                            (xs[k], ys[k]), (xs[k + 1], ys[k + 1]), (a[0], a[1]), (b[0], b[1])
+                        )
+                        is not None
+                        for xs, ys in [(lanes[lane_idx]["x"], lanes[lane_idx]["y"])]
+                        for k in range(len(xs) - 1)
+                    )
+                ]
+            if not controlled:
                 continue
             sin_sum = sum(math.sin(lanes[lane_idx]["headings"][0]) for lane_idx in controlled)
             cos_sum = sum(math.cos(lanes[lane_idx]["headings"][0]) for lane_idx in controlled)
