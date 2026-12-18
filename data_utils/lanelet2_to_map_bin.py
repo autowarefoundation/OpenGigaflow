@@ -27,6 +27,11 @@ def parse_args():
     parser.add_argument("output", type=Path)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--no-cap-dead-ends", action="store_true")
+    parser.add_argument(
+        "--public-roads-only",
+        action="store_true",
+        help="leave depots (location=private) and fleet parking bays (fms_lane_passable=false) out of the lanes",
+    )
     return parser.parse_args()
 
 
@@ -445,7 +450,7 @@ def load_routing_graph(input_path):
     return lanelet_map, lanelet2.routing.RoutingGraph(lanelet_map, rules)
 
 
-def convert(input_path, cap_dead_ends):
+def convert(input_path, cap_dead_ends, public_roads_only):
     root = ET.parse(input_path).getroot()
     node_xyz, crs = project_nodes(root)
     way_by_id = {int(w.attrib["id"]): w for w in root.findall("way")}
@@ -462,6 +467,12 @@ def convert(input_path, cap_dead_ends):
         relation = relation_by_id[relation_id]
         tags = tags_of(relation)
         if tag_or(tags, "type", "") != "lanelet" or tag_or(tags, "subtype", "road") not in DRIVABLE_LANELET_SUBTYPES:
+            continue
+        # Public roads only: a depot (location private) or a fleet's parking bay (fms_lane_passable false) is no
+        # place for through traffic to spawn or be routed.
+        if public_roads_only and (
+            tag_or(tags, "location", "") == "private" or tag_or(tags, "fms_lane_passable", "true") == "false"
+        ):
             continue
         lanelet = lanelet_map.laneletLayer[relation_id]
         regulatory_ids = [
@@ -707,7 +718,9 @@ def validate_roundtrip(path, expected):
 
 def main():
     args = parse_args()
-    map_data, report = convert(args.input, cap_dead_ends=not args.no_cap_dead_ends)
+    map_data, report = convert(
+        args.input, cap_dead_ends=not args.no_cap_dead_ends, public_roads_only=args.public_roads_only
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     write_bin(map_data, args.output)
     validate_roundtrip(args.output, map_data)
