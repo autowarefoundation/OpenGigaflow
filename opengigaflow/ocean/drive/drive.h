@@ -207,6 +207,7 @@ struct Drive {
     float max_speed_mps;
     float spawn_lateral_offset_max_frac;
     float spawn_heading_max_deg;
+    int traffic_light_removal; // training: lights switched off (whole episodes, groups, single) or held green
     float pose_noise_xy_m;
     float pose_noise_yaw_rad;
     float speed_limit_random_prob;
@@ -2514,11 +2515,12 @@ static TrafficLightCycle junction_light_cycle(const JunctionCycle *junction_cycl
 
 static void generate_traffic_light_states(Drive *env) {
     int training_mode = !env->eval_mode || env->eval_training_render;
-    int disable_all = training_mode && rng_uniform_f32(&env->rng_state) < TL_EPISODE_DISABLE_PROB;
+    int removal = training_mode && env->traffic_light_removal;
+    int disable_all = removal && rng_uniform_f32(&env->rng_state) < TL_EPISODE_DISABLE_PROB;
     int element_capacity = env->num_traffic_elements > 0 ? env->num_traffic_elements : 1;
     JunctionCycle junction_cycles[element_capacity];
     int group_removed[element_capacity];
-    sample_traffic_light_group_removal(env, group_removed, training_mode && !disable_all);
+    sample_traffic_light_group_removal(env, group_removed, removal && !disable_all);
     for (int i = 0; i < env->num_traffic_elements; i++) {
         TrafficControlElement *tc = &env->traffic_elements[i];
         if (tc->type != TRAFFIC_CONTROL_TYPE_TRAFFIC_LIGHT) {
@@ -2536,10 +2538,9 @@ static void generate_traffic_light_states(Drive *env) {
         }
         bool removed = disable_all;
         if (!disable_all) {
-            removed
-                = training_mode && (group_removed[i] || rng_uniform_f32(&env->rng_state) < TL_INDIVIDUAL_REMOVE_PROB);
+            removed = removal && (group_removed[i] || rng_uniform_f32(&env->rng_state) < TL_INDIVIDUAL_REMOVE_PROB);
         }
-        bool always_green = training_mode && !removed && rng_uniform_f32(&env->rng_state) < TL_ALWAYS_GREEN_PROB;
+        bool always_green = removal && !removed && rng_uniform_f32(&env->rng_state) < TL_ALWAYS_GREEN_PROB;
         if (!removed && !always_green) {
             TrafficLightCycle light_cycle = junction_light_cycle(&junction_cycles[leader_idx], own_phase_idx);
             fill_traffic_light_states(tc, &light_cycle, tc->state_size);

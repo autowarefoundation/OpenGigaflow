@@ -66,6 +66,7 @@ class Drive(opengigaflow.VecEnv):
         max_speed_mps=None,
         spawn_lateral_offset_max_frac=0.0,
         spawn_heading_max_deg=0.0,
+        traffic_light_removal=True,
         pose_noise_xy_m=0.0,
         pose_noise_yaw_deg=0.0,
         speed_limit_random_prob=0.0,
@@ -172,6 +173,8 @@ class Drive(opengigaflow.VecEnv):
             raise ValueError(f"spawn_lateral_offset_max_frac must be in [0, 1], got {spawn_lateral_offset_max_frac}")
         if not 0.0 <= self.spawn_heading_max_deg <= 180.0:
             raise ValueError(f"spawn_heading_max_deg must be in [0, 180], got {spawn_heading_max_deg}")
+        # Training light randomisation: whole episodes, light groups and single lights switched off, some held green
+        self.traffic_light_removal = bool(traffic_light_removal)
         self.pose_noise_xy_m = float(pose_noise_xy_m)
         self.pose_noise_yaw_deg = float(pose_noise_yaw_deg)
         if self.pose_noise_xy_m < 0.0 or self.pose_noise_yaw_deg < 0.0:
@@ -635,6 +638,7 @@ class Drive(opengigaflow.VecEnv):
             "max_speed_mps": self.max_speed_mps,
             "spawn_lateral_offset_max_frac": self.spawn_lateral_offset_max_frac,
             "spawn_heading_max_deg": self.spawn_heading_max_deg,
+            "traffic_light_removal": self.traffic_light_removal,
             "pose_noise_xy_m": self.pose_noise_xy_m,
             "pose_noise_yaw_deg": self.pose_noise_yaw_deg,
             "speed_limit_random_prob": self.speed_limit_random_prob,
