@@ -574,29 +574,33 @@ def convert(input_path, cap_dead_ends):
         for ref_line_id in ref_lines:
             line_nodes = way_node_ids(ref_line_id)
             a, b = node_xyz[line_nodes[0]], node_xyz[line_nodes[-1]]
-            controlled = [
-                lane_idx
+            heading_at_line = {
+                lane_idx: lanes[lane_idx]["headings"][0]
                 for lane_idx in candidates
                 if point_segment_distance(lanes[lane_idx]["x"][0], lanes[lane_idx]["y"][0], a[0], a[1], b[0], b[1])
                 <= CONTROLLED_LANE_START_MAX_DIST_M
-            ]
-            if not controlled:
+            }
+            if not heading_at_line:
                 # A stop line inside a lanelet (before a crosswalk, say) starts no lane: the referencing lanes whose
-                # centreline crosses it are the ones it stops, so the light is kept instead of dropped.
-                controlled = [
-                    lane_idx
-                    for lane_idx in referencing
-                    if any(
-                        segment_intersection((xs[k], ys[k]), (xs[k + 1], ys[k + 1]), (a[0], a[1]), (b[0], b[1]))
-                        is not None
-                        for xs, ys in [(lanes[lane_idx]["x"], lanes[lane_idx]["y"])]
-                        for k in range(len(xs) - 1)
+                # centreline crosses it are the ones it stops, heading as they run where they cross it.
+                for lane_idx in referencing:
+                    xs, ys = lanes[lane_idx]["x"], lanes[lane_idx]["y"]
+                    crossing_idx = next(
+                        (
+                            k
+                            for k in range(len(xs) - 1)
+                            if segment_intersection((xs[k], ys[k]), (xs[k + 1], ys[k + 1]), (a[0], a[1]), (b[0], b[1]))
+                            is not None
+                        ),
+                        None,
                     )
-                ]
-            if not controlled:
+                    if crossing_idx is not None:
+                        heading_at_line[lane_idx] = lanes[lane_idx]["headings"][crossing_idx]
+            if not heading_at_line:
                 continue
-            sin_sum = sum(math.sin(lanes[lane_idx]["headings"][0]) for lane_idx in controlled)
-            cos_sum = sum(math.cos(lanes[lane_idx]["headings"][0]) for lane_idx in controlled)
+            controlled = list(heading_at_line)
+            sin_sum = sum(math.sin(heading) for heading in heading_at_line.values())
+            cos_sum = sum(math.cos(heading) for heading in heading_at_line.values())
             traffic.append(
                 {
                     "id": len(traffic),
