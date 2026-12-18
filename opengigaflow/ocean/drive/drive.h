@@ -4768,7 +4768,7 @@ static bool crossed_route_exit(const Drive *env, const Agent *agent) {
     }
     float fraction = -before / advance;
     float lateral = -(x0 + fraction * dx) * hy + (y0 + fraction * dy) * hx;
-    return fabsf(lateral) <= 0.5f * lane->widths[end];
+    return fabsf(lateral) <= fmaxf(0.5f * lane->widths[end], EXIT_CROSSING_HALF_WIDTH_MIN_M);
 }
 
 static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
