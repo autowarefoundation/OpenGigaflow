@@ -450,7 +450,7 @@ def load_routing_graph(input_path):
     return lanelet_map, lanelet2.routing.RoutingGraph(lanelet_map, rules)
 
 
-def convert(input_path, cap_dead_ends, public_roads_only=False):
+def convert(input_path, cap_dead_ends, public_roads_only):
     root = ET.parse(input_path).getroot()
     node_xyz, crs = project_nodes(root)
     way_by_id = {int(w.attrib["id"]): w for w in root.findall("way")}
