@@ -587,9 +587,7 @@ def convert(input_path, cap_dead_ends):
                     lane_idx
                     for lane_idx in referencing
                     if any(
-                        segment_intersection(
-                            (xs[k], ys[k]), (xs[k + 1], ys[k + 1]), (a[0], a[1]), (b[0], b[1])
-                        )
+                        segment_intersection((xs[k], ys[k]), (xs[k + 1], ys[k + 1]), (a[0], a[1]), (b[0], b[1]))
                         is not None
                         for xs, ys in [(lanes[lane_idx]["x"], lanes[lane_idx]["y"])]
                         for k in range(len(xs) - 1)
