@@ -198,6 +198,7 @@ class DriveEnvConfig:
     conditioning_speed_scale: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     spawn_lateral_offset_max_frac: float = _constrained_field(PROBABILITY_CONSTRAINT)
     spawn_heading_max_deg: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
+    traffic_light_removal: bool = MISSING
     min_stopped_vehicles_per_lane_km: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     max_stopped_vehicles_per_lane_km: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     stopped_vehicle_stop_line_clearance_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)

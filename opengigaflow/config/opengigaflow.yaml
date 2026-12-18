@@ -39,6 +39,9 @@ env:
   # Gigaflow spawn pose noise: lateral offset as a fraction of half the lane width, heading offset in degrees
   spawn_lateral_offset_max_frac: 1.0
   spawn_heading_max_deg: 30.0
+  # Training light randomisation (TL_*_PROB in constants.h): lights switched off for whole episodes, groups and single
+  # lights, and some held green
+  traffic_light_removal: true
   # Gigaflow parked vehicles per env = uniform [min, max] per drivable lane km of its map (0 disables; not with
   # cosim_partner_slots): static car-sized boxes re-placed every reset on curb-side drivable lanes outside junction
   # lanes, at least the clearances away from any stop line and lane branch/merge point, shifted curbward until the edge
