@@ -90,6 +90,7 @@ RETIRED_TRAINING_SETTINGS = (
     ("env", "red_light_train_rear_margin_m"),
     ("env", "traffic_light_junction_phases"),
     ("env", "stopped_vehicle_count"),
+    ("env", "red_light_own_lanes_only"),
 )
 RETIRED_SECTIONS = ("rnn",)
 
