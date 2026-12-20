@@ -198,7 +198,9 @@ class DriveEnvConfig:
     conditioning_speed_scale: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     spawn_lateral_offset_max_frac: float = _constrained_field(PROBABILITY_CONSTRAINT)
     spawn_heading_max_deg: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
-    stopped_vehicle_count: int = _constrained_field(NONNEGATIVE_INT_CONSTRAINT)
+    traffic_light_removal: bool = MISSING
+    min_stopped_vehicles_per_lane_km: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
+    max_stopped_vehicles_per_lane_km: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     stopped_vehicle_stop_line_clearance_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     stopped_vehicle_branch_clearance_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     stopped_vehicle_edge_margin_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
@@ -517,6 +519,16 @@ def _validate_cross_field_constraints(config, context):
     if (env["min_agents_per_lane_km"] == 0.0) != (env["max_agents_per_lane_km"] == 0.0):
         _raise_config_error(
             context, "env.min_agents_per_lane_km", "and env.max_agents_per_lane_km must both be 0 or both > 0"
+        )
+    if env["min_stopped_vehicles_per_lane_km"] > env["max_stopped_vehicles_per_lane_km"]:
+        _raise_config_error(
+            context, "env.min_stopped_vehicles_per_lane_km", "must not exceed env.max_stopped_vehicles_per_lane_km"
+        )
+    if (env["min_stopped_vehicles_per_lane_km"] == 0.0) != (env["max_stopped_vehicles_per_lane_km"] == 0.0):
+        _raise_config_error(
+            context,
+            "env.min_stopped_vehicles_per_lane_km",
+            "and env.max_stopped_vehicles_per_lane_km must both be 0 or both > 0",
         )
     if env["init_step"] >= env["scenario_length"]:
         _raise_config_error(context, "env.init_step", "must be smaller than env.scenario_length")

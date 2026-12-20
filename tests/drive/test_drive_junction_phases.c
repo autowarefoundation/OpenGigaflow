@@ -17,6 +17,7 @@ static int light_states[LIGHT_COUNT][STATE_COUNT];
 static Drive drive_test_lights_env(TrafficControlElement *lights, int eval_mode) {
     Drive env = {0};
     env.eval_mode = eval_mode;
+    env.traffic_light_removal = 1; // drive.py default
     env.dt = 0.1f;
     env.traffic_light_green_min_s = 3.0f;
     env.traffic_light_yellow_min_s = 2.0f;

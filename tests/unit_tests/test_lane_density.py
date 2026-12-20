@@ -90,3 +90,41 @@ def test_env_size_is_capped_by_max_agents_per_env(two_km_road):
 def test_density_requires_both_bounds(two_km_road):
     with pytest.raises(ValueError, match="agents per lane km"):
         make_env(two_km_road, num_agents=16, min_density=0.0, max_density=5.0, max_agents_per_env=8)
+
+
+def make_parked_env(map_path, min_density, max_density):
+    return Drive(
+        map_dir=str(map_path),
+        num_maps=1,
+        num_agents=25,
+        min_agents_per_env=1,
+        max_agents_per_env=64,
+        min_agents_per_lane_km=5.0,
+        max_agents_per_lane_km=5.0,
+        simulation_mode="gigaflow",
+        goal_source="route",
+        scenario_length=32,
+        scripted_pedestrian_ratio=0.0,
+        min_stopped_vehicles_per_lane_km=min_density,
+        max_stopped_vehicles_per_lane_km=max_density,
+        stopped_vehicle_stop_line_clearance_m=0.0,
+        stopped_vehicle_branch_clearance_m=0.0,
+        stopped_vehicle_traffic_side="left",
+        seed=42,
+    )
+
+
+def test_parked_count_follows_lane_density_per_env(two_km_road):
+    env = make_parked_env(two_km_road, min_density=4.0, max_density=4.0)
+    try:
+        assert binding.vec_get_static_agent_count(env.c_envs) == 3 * 8
+    finally:
+        env.close()
+
+
+def test_parked_density_is_drawn_per_env_within_its_range(two_km_road):
+    env = make_parked_env(two_km_road, min_density=1.0, max_density=6.0)
+    try:
+        assert 3 * 2 <= binding.vec_get_static_agent_count(env.c_envs) <= 3 * 12
+    finally:
+        env.close()

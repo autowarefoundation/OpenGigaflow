@@ -150,11 +150,11 @@ static const float STEERING_VALUES[NUM_STEERING_ACTIONS]
 #define MAX_SPAWN_ATTEMPTS 30
 #define SPAWN_HEIGHT_M 1.5f
 #define TRAIN_SPAWN_LENGTH_MIN_M 0.8f
-#define TRAIN_SPAWN_LENGTH_MAX_M 7.0f
+#define TRAIN_SPAWN_LENGTH_MAX_M 12.0f
 #define TRAIN_SPAWN_WIDTH_MIN_M 0.8f
 #define TRAIN_SPAWN_WIDTH_MAX_M 3.0f
 #define EVAL_SPAWN_LENGTH_MIN_M 2.0f // eval spawns car-sized boxes
-#define EVAL_SPAWN_LENGTH_MAX_M 5.5f
+#define EVAL_SPAWN_LENGTH_MAX_M 12.0f
 #define EVAL_SPAWN_WIDTH_MIN_M 1.5f
 #define EVAL_SPAWN_WIDTH_MAX_M 2.5f
 #define EVAL_SPAWN_EDGE_CLEARANCE_M 0.5f // Rear swing on a first full-lock turn must not clip the road edge
@@ -274,6 +274,7 @@ static const int ROAD_OFFSETS[ROAD_QUERY_CELL_COUNT][2]
 #define MAX_ROUTE_LENGTH 64
 #define ROUTE_TARGET_DISTANCE 1000.0f
 #define ROUTE_EXIT_MAX_CANDIDATES 5
+#define EXIT_CROSSING_HALF_WIDTH_MIN_M 3.5f // lane ends are often recorded about 1 m wide
 #define GOAL_HEADING_MAX_ATTEMPTS 8
 // Max snap distance from an externally-set (co-sim) goal waypoint to its lane; route goals are
 // already lane-centered upstream, so anything farther is off the drivable network -> no lane.

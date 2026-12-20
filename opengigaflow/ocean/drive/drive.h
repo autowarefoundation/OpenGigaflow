@@ -207,6 +207,7 @@ struct Drive {
     float max_speed_mps;
     float spawn_lateral_offset_max_frac;
     float spawn_heading_max_deg;
+    int traffic_light_removal; // training: lights switched off (whole episodes, groups, single) or held green
     float pose_noise_xy_m;
     float pose_noise_yaw_rad;
     float speed_limit_random_prob;
@@ -2514,11 +2515,12 @@ static TrafficLightCycle junction_light_cycle(const JunctionCycle *junction_cycl
 
 static void generate_traffic_light_states(Drive *env) {
     int training_mode = !env->eval_mode || env->eval_training_render;
-    int disable_all = training_mode && rng_uniform_f32(&env->rng_state) < TL_EPISODE_DISABLE_PROB;
+    int removal = training_mode && env->traffic_light_removal;
+    int disable_all = removal && rng_uniform_f32(&env->rng_state) < TL_EPISODE_DISABLE_PROB;
     int element_capacity = env->num_traffic_elements > 0 ? env->num_traffic_elements : 1;
     JunctionCycle junction_cycles[element_capacity];
     int group_removed[element_capacity];
-    sample_traffic_light_group_removal(env, group_removed, training_mode && !disable_all);
+    sample_traffic_light_group_removal(env, group_removed, removal && !disable_all);
     for (int i = 0; i < env->num_traffic_elements; i++) {
         TrafficControlElement *tc = &env->traffic_elements[i];
         if (tc->type != TRAFFIC_CONTROL_TYPE_TRAFFIC_LIGHT) {
@@ -2536,10 +2538,9 @@ static void generate_traffic_light_states(Drive *env) {
         }
         bool removed = disable_all;
         if (!disable_all) {
-            removed
-                = training_mode && (group_removed[i] || rng_uniform_f32(&env->rng_state) < TL_INDIVIDUAL_REMOVE_PROB);
+            removed = removal && (group_removed[i] || rng_uniform_f32(&env->rng_state) < TL_INDIVIDUAL_REMOVE_PROB);
         }
-        bool always_green = training_mode && !removed && rng_uniform_f32(&env->rng_state) < TL_ALWAYS_GREEN_PROB;
+        bool always_green = removal && !removed && rng_uniform_f32(&env->rng_state) < TL_ALWAYS_GREEN_PROB;
         if (!removed && !always_green) {
             TrafficLightCycle light_cycle = junction_light_cycle(&junction_cycles[leader_idx], own_phase_idx);
             fill_traffic_light_states(tc, &light_cycle, tc->state_size);
@@ -4768,7 +4769,7 @@ static bool crossed_route_exit(const Drive *env, const Agent *agent) {
     }
     float fraction = -before / advance;
     float lateral = -(x0 + fraction * dx) * hy + (y0 + fraction * dy) * hx;
-    return fabsf(lateral) <= 0.5f * lane->widths[end];
+    return fabsf(lateral) <= fmaxf(0.5f * lane->widths[end], EXIT_CROSSING_HALF_WIDTH_MIN_M);
 }
 
 static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
@@ -4849,14 +4850,11 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
     agent->metrics_array[COMFORT_VIOLATION_IDX] = (float) (accel_violation + jerk_violation);
 
     // infraction flags are exclusive, by priority: offroad, collision, red light, stop sign
+    int car_collided_with_index = -1;
     if (is_offroad) {
         agent->metrics_array[OFFROAD_IDX] = 1.0f;
         apply_infraction_behavior(agent, env->offroad_behavior);
-        return;
-    }
-
-    int car_collided_with_index = collision_check(env, agent_idx);
-    if (car_collided_with_index != -1) {
+    } else if ((car_collided_with_index = collision_check(env, agent_idx)) != -1) {
         agent->metrics_array[COLLISION_IDX] = 1.0f;
         if (agent->first_collision_partner_idx == -1) {
             agent->first_collision_partner_idx = car_collided_with_index;
@@ -4866,21 +4864,20 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
             agent->metrics_array[AT_FAULT_COLLISION_IDX] = 1.0f;
         }
         apply_infraction_behavior(agent, env->collision_behavior);
-        return;
-    }
-
-    if (env->traffic_lights_enabled && env->obs_slots_traffic_controls_n && !env->disable_red_light_infractions
+    } else if (
+        env->traffic_lights_enabled && env->obs_slots_traffic_controls_n && !env->disable_red_light_infractions
         && check_red_light_violation(env, agent_idx)) {
         agent->metrics_array[RED_LIGHT_IDX] = 1.0f;
         apply_infraction_behavior(agent, env->traffic_light_behavior);
-        return;
-    }
-
-    // the stop sign state updates even with its infractions disabled, so the sign obs stay identical
-    if (env->stop_signs_enabled && env->obs_slots_traffic_controls_n && update_stop_sign_state(env, agent_idx)
+    } else if (
+        // the stop sign state updates even with its infractions disabled, so the sign obs stay identical
+        env->stop_signs_enabled && env->obs_slots_traffic_controls_n && update_stop_sign_state(env, agent_idx)
         && !env->disable_stop_sign_infractions) {
         agent->metrics_array[STOP_SIGN_IDX] = 1.0f;
         apply_infraction_behavior(agent, env->stop_sign_behavior);
+    }
+    // an ignored infraction must not hide a goal driven through meanwhile
+    if (agent->stopped) {
         return;
     }
 

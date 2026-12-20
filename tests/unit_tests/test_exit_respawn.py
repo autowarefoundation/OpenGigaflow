@@ -13,8 +13,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "data_uti
 from lanelet2_to_map_bin import ROAD_EDGE_BOUNDARY, build_lane, build_line  # noqa: E402
 
 
-def make_open_road(tmp_path, edge_x_range, capped, looped):
-    lane = build_lane([(0, 3, 0), (80, 3, 0)], [(0, -3, 0), (80, -3, 0)], 13.9)
+def make_open_road(tmp_path, edge_x_range, capped, looped, lane_half_width_m):
+    lane = build_lane(
+        [(0, lane_half_width_m, 0), (80, lane_half_width_m, 0)],
+        [(0, -lane_half_width_m, 0), (80, -lane_half_width_m, 0)],
+        13.9,
+    )
     if looped:
         lane["entry_lanes"], lane["exit_lanes"] = [0], [0]
     roads = [lane] + [build_line([(x, y, 0) for x in edge_x_range], ROAD_EDGE_BOUNDARY) for y in (-12, 12)]
@@ -47,7 +51,7 @@ def make_open_road(tmp_path, edge_x_range, capped, looped):
 
 @pytest.fixture
 def open_road(tmp_path):
-    return make_open_road(tmp_path, (-20, 100), capped=False, looped=False)
+    return make_open_road(tmp_path, (-20, 100), capped=False, looped=False, lane_half_width_m=3.0)
 
 
 def place(env, slot, x, speed=0.0, heading=0.0, y=0.0):
@@ -109,7 +113,7 @@ def test_exit_waits_then_returns_as_an_interacting_policy_car(open_road):
 
 
 def test_map_without_open_lane_ends_is_rejected(tmp_path):
-    looped_road = make_open_road(tmp_path, (-20, 100), capped=False, looped=True)
+    looped_road = make_open_road(tmp_path, (-20, 100), capped=False, looped=True, lane_half_width_m=3.0)
     with pytest.raises(RuntimeError, match="Failed to initialise"):
         Drive(
             map_dir=str(looped_road),
@@ -151,9 +155,37 @@ def test_wrong_way_or_beside_gate_does_not_count_as_an_exit(open_road, x, y, hea
         env.close()
 
 
+@pytest.mark.parametrize("y,expected_exits", [(3.0, 1), (4.0, 0)])
+def test_narrow_lane_end_still_counts_a_car_beside_its_center(tmp_path, y, expected_exits):
+    road = make_open_road(tmp_path, (-20, 100), capped=False, looped=False, lane_half_width_m=0.5)
+    env = Drive(
+        map_dir=str(road),
+        num_maps=1,
+        num_agents=1,
+        min_agents_per_env=1,
+        max_agents_per_env=1,
+        simulation_mode="gigaflow",
+        goal_source="route",
+        exit_respawn=True,
+        reward_randomization=False,
+        dt=0.3,
+        scenario_length=32,
+        scripted_pedestrian_ratio=0.0,
+        resample_frequency=0,
+        seed=42,
+    )
+    try:
+        env.reset(seed=42)
+        place(env, 0, 79, speed=8, y=y)
+        env.step(np.zeros_like(env.actions))
+        assert env.get_boundary_flow()["exits"] == expected_exits
+    finally:
+        env.close()
+
+
 @pytest.mark.parametrize("capped", [False, True])
 def test_final_motion_at_the_spatial_grid_edge(tmp_path, capped):
-    road = make_open_road(tmp_path, (0, 80), capped=capped, looped=False)
+    road = make_open_road(tmp_path, (0, 80), capped=capped, looped=False, lane_half_width_m=3.0)
     env = Drive(
         map_dir=str(road),
         num_maps=1,
@@ -219,8 +251,8 @@ def test_score_follows_the_slot_across_exits(open_road, ending, expected_exits, 
     try:
         env.reset(seed=42)
         actions = np.zeros_like(env.actions)
-        # At x=3 the second car blocks the only entrance. At x=18 it leaves it clear.
-        place(env, 1, 3 if ending == "waiting_after_one" else 18)
+        # At x=3 the second car blocks the only entrance. At x=30 it leaves it clear even at bus length.
+        place(env, 1, 3 if ending == "waiting_after_one" else 30)
         place(env, 0, 79, speed=8)
         env.step(actions)
         if expected_exits == 2:

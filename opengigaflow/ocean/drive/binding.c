@@ -717,6 +717,7 @@ static int my_init(Drive *env, PyObject *kwargs) {
     }
     env->spawn_lateral_offset_max_frac = (float) unpack(kwargs, "spawn_lateral_offset_max_frac");
     env->spawn_heading_max_deg = (float) unpack(kwargs, "spawn_heading_max_deg");
+    env->traffic_light_removal = (int) unpack(kwargs, "traffic_light_removal");
     env->pose_noise_xy_m = (float) unpack(kwargs, "pose_noise_xy_m");
     env->pose_noise_yaw_rad = (float) unpack(kwargs, "pose_noise_yaw_deg") * (float) M_PI / 180.0f;
     env->speed_limit_random_prob = (float) unpack(kwargs, "speed_limit_random_prob");

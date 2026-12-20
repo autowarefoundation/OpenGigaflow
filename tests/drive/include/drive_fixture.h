@@ -104,6 +104,7 @@ static inline Drive drive_test_env_config(
     env.base_max_speed_mps = 20.0f;
     env.spawn_lateral_offset_max_frac = 0.0f;
     env.spawn_heading_max_deg = 0.0f;
+    env.traffic_light_removal = 1; // drive.py default
     env.scenario_length = 91;
     env.termination_mode = 0;
     env.inactive_agent_threshold = 0.4f;

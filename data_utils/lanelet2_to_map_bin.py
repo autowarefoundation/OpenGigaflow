@@ -27,6 +27,11 @@ def parse_args():
     parser.add_argument("output", type=Path)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--no-cap-dead-ends", action="store_true")
+    parser.add_argument(
+        "--public-roads-only",
+        action="store_true",
+        help="leave depots (location=private) and fleet parking bays (fms_lane_passable=false) out of the lanes",
+    )
     return parser.parse_args()
 
 
@@ -445,7 +450,7 @@ def load_routing_graph(input_path):
     return lanelet_map, lanelet2.routing.RoutingGraph(lanelet_map, rules)
 
 
-def convert(input_path, cap_dead_ends):
+def convert(input_path, cap_dead_ends, public_roads_only):
     root = ET.parse(input_path).getroot()
     node_xyz, crs = project_nodes(root)
     way_by_id = {int(w.attrib["id"]): w for w in root.findall("way")}
@@ -462,6 +467,12 @@ def convert(input_path, cap_dead_ends):
         relation = relation_by_id[relation_id]
         tags = tags_of(relation)
         if tag_or(tags, "type", "") != "lanelet" or tag_or(tags, "subtype", "road") not in DRIVABLE_LANELET_SUBTYPES:
+            continue
+        # Public roads only: a depot (location private) or a fleet's parking bay (fms_lane_passable false) is no
+        # place for through traffic to spawn or be routed.
+        if public_roads_only and (
+            tag_or(tags, "location", "") == "private" or tag_or(tags, "fms_lane_passable", "true") == "false"
+        ):
             continue
         lanelet = lanelet_map.laneletLayer[relation_id]
         regulatory_ids = [
@@ -574,16 +585,33 @@ def convert(input_path, cap_dead_ends):
         for ref_line_id in ref_lines:
             line_nodes = way_node_ids(ref_line_id)
             a, b = node_xyz[line_nodes[0]], node_xyz[line_nodes[-1]]
-            controlled = [
-                lane_idx
+            heading_at_line = {
+                lane_idx: lanes[lane_idx]["headings"][0]
                 for lane_idx in candidates
                 if point_segment_distance(lanes[lane_idx]["x"][0], lanes[lane_idx]["y"][0], a[0], a[1], b[0], b[1])
                 <= CONTROLLED_LANE_START_MAX_DIST_M
-            ]
-            if not controlled:
+            }
+            if not heading_at_line:
+                # A stop line inside a lanelet (before a crosswalk, say) starts no lane: the referencing lanes whose
+                # centreline crosses it are the ones it stops, heading as they run where they cross it.
+                for lane_idx in referencing:
+                    xs, ys = lanes[lane_idx]["x"], lanes[lane_idx]["y"]
+                    crossing_idx = next(
+                        (
+                            k
+                            for k in range(len(xs) - 1)
+                            if segment_intersection((xs[k], ys[k]), (xs[k + 1], ys[k + 1]), (a[0], a[1]), (b[0], b[1]))
+                            is not None
+                        ),
+                        None,
+                    )
+                    if crossing_idx is not None:
+                        heading_at_line[lane_idx] = lanes[lane_idx]["headings"][crossing_idx]
+            if not heading_at_line:
                 continue
-            sin_sum = sum(math.sin(lanes[lane_idx]["headings"][0]) for lane_idx in controlled)
-            cos_sum = sum(math.cos(lanes[lane_idx]["headings"][0]) for lane_idx in controlled)
+            controlled = list(heading_at_line)
+            sin_sum = sum(math.sin(heading) for heading in heading_at_line.values())
+            cos_sum = sum(math.cos(heading) for heading in heading_at_line.values())
             traffic.append(
                 {
                     "id": len(traffic),
@@ -690,7 +718,9 @@ def validate_roundtrip(path, expected):
 
 def main():
     args = parse_args()
-    map_data, report = convert(args.input, cap_dead_ends=not args.no_cap_dead_ends)
+    map_data, report = convert(
+        args.input, cap_dead_ends=not args.no_cap_dead_ends, public_roads_only=args.public_roads_only
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     write_bin(map_data, args.output)
     validate_roundtrip(args.output, map_data)
