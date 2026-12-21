@@ -18,6 +18,7 @@ from opengigaflow.ocean.drive import binding
 from opengigaflow.ocean.drive.drive import Drive
 from opengigaflow.ocean.evaluation_utils import eval_replay as drive_eval_replay
 from opengigaflow.ocean.evaluation_utils import evaluation_utils as drive_benchmark
+from tests.carla_config import CARLA_OVERRIDES
 
 
 SEED = 42
@@ -61,7 +62,7 @@ class ZeroPolicy(torch.nn.Module):
 
 
 def _load_config():
-    return rl.load_config("opengigaflow", overrides=[])
+    return rl.load_config("opengigaflow", overrides=CARLA_OVERRIDES)
 
 
 def _set_small_observation_config(args):
