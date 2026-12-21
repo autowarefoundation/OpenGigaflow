@@ -205,6 +205,12 @@ class DriveEnvConfig:
     stopped_vehicle_branch_clearance_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     stopped_vehicle_edge_margin_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     stopped_vehicle_traffic_side: TrafficSide = MISSING
+    train_bus_ratio: float = _constrained_field(PROBABILITY_CONSTRAINT)
+    eval_bus_ratio: float = _constrained_field(PROBABILITY_CONSTRAINT)
+    bus_length_min_m: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
+    bus_length_max_m: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
+    bus_width_min_m: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
+    bus_width_max_m: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     pose_noise_xy_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     pose_noise_yaw_deg: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     speed_limit_random_prob: float = _constrained_field(PROBABILITY_CONSTRAINT)
