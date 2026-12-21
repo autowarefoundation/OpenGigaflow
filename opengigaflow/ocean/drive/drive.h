@@ -4890,6 +4890,14 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
         agent->sim_x,
         agent->sim_y);
     float goal_z_dist = fabsf(agent->sim_z - agent->current_goal_z);
+    float goal_dx_m = agent->current_goal_x - agent->sim_x;
+    float goal_dy_m = agent->current_goal_y - agent->sim_y;
+    float goal_ahead_m = goal_dx_m * agent->cos_heading + goal_dy_m * agent->sin_heading;
+    float goal_ahead_prev_m = (agent->current_goal_x - agent->prev_x) * agent->cos_heading
+        + (agent->current_goal_y - agent->prev_y) * agent->sin_heading;
+    float goal_lateral_m = fabsf(goal_dy_m * agent->cos_heading - goal_dx_m * agent->sin_heading);
+    // a goal passed just outside the radius would otherwise stay behind an agent that cannot reverse
+    bool goal_passed = goal_ahead_prev_m > 0.0f && goal_ahead_m <= 0.0f && goal_lateral_m < GOAL_PASS_LATERAL_MAX_M;
     bool final_goal_too_fast = env->goal_reach_requires_speed && agent->current_goal_idx == agent->goal_count - 1
         && agent->sim_speed > agent->reward_coefs[REWARD_COEF_GOAL_SPEED];
     bool final_exit_target = agent->has_exit_goal && agent->current_goal_idx == agent->goal_count - 1;
@@ -4901,7 +4909,7 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
         agent_log->num_goals_reached += 1;
     } else if (
         !final_exit_target && agent->current_goal_idx < agent->goal_count
-        && distance_to_goal < agent->reward_coefs[REWARD_COEF_GOAL_RADIUS] && goal_z_dist < Z_BUFFER
+        && (distance_to_goal < agent->reward_coefs[REWARD_COEF_GOAL_RADIUS] || goal_passed) && goal_z_dist < Z_BUFFER
         && !final_goal_too_fast) {
         agent->metrics_array[REACHED_GOAL_IDX] = 1.0f;
         agent_log->num_goals_reached += 1;
