@@ -141,6 +141,20 @@ typedef struct {
     int lane_idx;
 } StoppedVehicleCandidate;
 
+typedef struct {
+    int light_idx;
+    int lane_idx;
+    float arc_m; // from the start of the lane
+} LaneStopLine;
+
+typedef struct {
+    LaneStopLine *lines;     // by lane, then by light
+    int *on_lane_offsets;    // num_road_elements + 1 offsets into lines
+    int *after_lane;         // per lane, indices into lines of the first stop lines past its end, over all branches
+    int *after_lane_offsets; // num_road_elements + 1 offsets into after_lane
+    float max_segment_half_length_m;
+} LaneStopLines;
+
 struct Drive {
     float *observations;
     float *actions;
@@ -227,7 +241,8 @@ struct Drive {
     int exit_respawn;
     int *entry_lane_indices; // drivable lanes without predecessors, where exited cars re-enter
     int entry_lane_count;
-    int red_light_own_lanes_only;
+    int red_light_next_stop_line_only;
+    LaneStopLines lane_stop_lines;    // built only with red_light_next_stop_line_only
     float traffic_light_green_min_s;  // training cycles: green ~ U(min, TL_DEFAULT_GREEN_DURATION)
     float traffic_light_yellow_min_s; // training cycles: yellow ~ U(min, max)
     float traffic_light_yellow_max_s;
@@ -464,6 +479,15 @@ static void reset_agent_metrics(Drive *env, int agent_idx) {
     }
 }
 
+static void reset_next_stop_line(Agent *agent) {
+    agent->red_light_latched_idx = -1;
+    agent->red_light_lane_idx = -1;
+    agent->red_light_lane_arc_m = 0.0f;
+    agent->red_light_ahead_line_idx = -1;
+    agent->red_light_beside_line_idx = -1;
+    agent->red_light_stop_line_idx = -1;
+}
+
 static void reset_agent_state(Agent *agent) {
     agent->cumulative_displacement = 0.0f;
     agent->displacement_sample_count = 0;
@@ -473,7 +497,7 @@ static void reset_agent_state(Agent *agent) {
     agent->stop_sign_target_idx = -1;
     agent->stop_sign_stop_completed = 0;
     agent->stop_sign_last_failed_idx = -1;
-    agent->red_light_latched_idx = -1;
+    reset_next_stop_line(agent);
     agent->stop_sign_standstill_idx = -1;
     agent->current_lane_idx = -1;
     agent->current_route_idx = 0;
@@ -1593,89 +1617,6 @@ static bool segment_crosses_stop_line(TrafficControlElement *tc, float a_x, floa
         && lateral_m >= tc->red_light_lateral_range_m[0] && lateral_m <= tc->red_light_lateral_range_m[1];
 }
 
-// controlled lanes and the lanes chained to them, which may be the ones that actually cross the line
-static bool lane_follows_light(const Drive *env, const TrafficControlElement *tc, int lane_idx) {
-    for (int i = 0; i < tc->num_controlled_lanes; i++) {
-        const RoadMapElement *controlled = &env->road_elements[tc->controlled_lanes[i]];
-        if (tc->controlled_lanes[i] == lane_idx) {
-            return true;
-        }
-        for (int j = 0; j < controlled->num_exits; j++) {
-            if (controlled->exit_lanes[j] == lane_idx) {
-                return true;
-            }
-        }
-        for (int j = 0; j < controlled->num_entries; j++) {
-            if (controlled->entry_lanes[j] == lane_idx) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-// first crossing of the stop line by a lane running the light's way; width at that point
-static bool lane_crosses_red_light_line(
-    const Drive *env,
-    const TrafficControlElement *tc,
-    const StopLineFrame *frame,
-    int lane_idx,
-    float *lateral_m,
-    float *width_m) {
-    const RoadMapElement *lane = &env->road_elements[lane_idx];
-    if (!is_road_lane(lane->type)) {
-        return false;
-    }
-    float mid_z = (tc->stop_line[2] + tc->stop_line[5]) * 0.5f;
-    for (int p = 0; p + 1 < lane->segment_size; p++) {
-        if (fabsf(compute_heading_diff(lane->headings[p], tc->heading)) >= RED_LIGHT_SAME_DIRECTION_HEADING_RAD
-            || fabsf(lane->z[p] - mid_z) > Z_BUFFER
-            || !segment_crosses_stop_line_frame(
-                frame,
-                lane->x[p],
-                lane->y[p],
-                lane->x[p + 1],
-                lane->y[p + 1],
-                lateral_m)) {
-            continue;
-        }
-        *width_m = lane->widths[p];
-        return true;
-    }
-    return false;
-}
-
-// The judged span ends at the near edge of the first same-direction lane on each side that follows another light
-static void trim_red_light_lateral_range(Drive *env, TrafficControlElement *tc, const StopLineFrame *frame) {
-    float own_min_m = 0.0f;
-    float own_max_m = 0.0f;
-    bool has_own_crossing = false;
-    float lateral_m;
-    float width_m;
-    for (int lane_idx = 0; lane_idx < env->num_road_elements; lane_idx++) {
-        if (!lane_follows_light(env, tc, lane_idx)
-            || !lane_crosses_red_light_line(env, tc, frame, lane_idx, &lateral_m, &width_m)) {
-            continue;
-        }
-        own_min_m = has_own_crossing ? fminf(own_min_m, lateral_m) : lateral_m;
-        own_max_m = has_own_crossing ? fmaxf(own_max_m, lateral_m) : lateral_m;
-        has_own_crossing = true;
-    }
-    for (int lane_idx = 0; lane_idx < env->num_road_elements; lane_idx++) {
-        if (lane_follows_light(env, tc, lane_idx)
-            || !lane_crosses_red_light_line(env, tc, frame, lane_idx, &lateral_m, &width_m)) {
-            continue;
-        }
-        if (lateral_m > own_max_m) {
-            tc->red_light_lateral_range_m[1]
-                = fminf(tc->red_light_lateral_range_m[1], fmaxf(lateral_m - 0.5f * width_m, own_max_m));
-        } else if (lateral_m < own_min_m) {
-            tc->red_light_lateral_range_m[0]
-                = fmaxf(tc->red_light_lateral_range_m[0], fminf(lateral_m + 0.5f * width_m, own_min_m));
-        }
-    }
-}
-
 static void init_red_light_lateral_ranges(Drive *env) {
     for (int i = 0; i < env->num_traffic_elements; i++) {
         TrafficControlElement *tc = &env->traffic_elements[i];
@@ -1685,22 +1626,32 @@ static void init_red_light_lateral_ranges(Drive *env) {
         }
         tc->red_light_lateral_range_m[0] = -(frame.half_len + RED_LIGHT_LATERAL_EXTENSION_M);
         tc->red_light_lateral_range_m[1] = frame.half_len + RED_LIGHT_LATERAL_EXTENSION_M;
-        if (env->red_light_own_lanes_only) {
-            trim_red_light_lateral_range(env, tc, &frame);
-        }
     }
 }
 
-// include_yellow: spawn probe, a yellow line has to be cleared before red just like a red one
-static bool check_red_light_footprint(Drive *env, Agent *agent, bool include_yellow) {
-    // On red the line may not lie between the tail clearance point and the front edge, moving or standing
+// On red the line may not lie between the tail clearance point and the front edge, moving or standing
+static void compute_red_light_footprint(
+    const Drive *env,
+    const Agent *agent,
+    float *rear_x,
+    float *rear_y,
+    float *front_x,
+    float *front_y) {
     bool eval_semantics = (env->eval_mode && !env->eval_training_render) || env->cosim_eval_semantics;
     float front_offset_m = 0.5f * agent->sim_length + (eval_semantics ? 0.0f : env->red_light_train_front_margin_m);
     float rear_offset_m = 0.5f * agent->sim_length + RED_LIGHT_TAIL_CLEARANCE_M;
-    float front_x = agent->sim_x + front_offset_m * agent->cos_heading;
-    float front_y = agent->sim_y + front_offset_m * agent->sin_heading;
-    float rear_x = agent->sim_x - rear_offset_m * agent->cos_heading;
-    float rear_y = agent->sim_y - rear_offset_m * agent->sin_heading;
+    *front_x = agent->sim_x + front_offset_m * agent->cos_heading;
+    *front_y = agent->sim_y + front_offset_m * agent->sin_heading;
+    *rear_x = agent->sim_x - rear_offset_m * agent->cos_heading;
+    *rear_y = agent->sim_y - rear_offset_m * agent->sin_heading;
+}
+
+#include "next_stop_line.h"
+
+// include_yellow: spawn probe, a yellow line has to be cleared before red just like a red one
+static bool check_red_light_footprint(Drive *env, Agent *agent, bool include_yellow) {
+    float rear_x, rear_y, front_x, front_y;
+    compute_red_light_footprint(env, agent, &rear_x, &rear_y, &front_x, &front_y);
     // one violation per stay: nothing fires while the footprint is on the latched line, re-armed once it has left
     bool was_latched = agent->red_light_latched_idx != -1;
     if (was_latched) {
@@ -1747,7 +1698,11 @@ static bool check_red_light_footprint(Drive *env, Agent *agent, bool include_yel
 }
 
 static bool check_red_light_violation(Drive *env, int agent_idx) {
-    return check_red_light_footprint(env, &env->agents[agent_idx], false);
+    Agent *agent = &env->agents[agent_idx];
+    if (env->red_light_next_stop_line_only) {
+        return check_next_stop_line(env, agent);
+    }
+    return check_red_light_footprint(env, agent, false);
 }
 
 // RunStopSign2 acquisition: the path ahead reaches the scaled trigger box within 20 m, never while reversing
@@ -4039,6 +3994,9 @@ int init(Drive *env) {
         cache_neighbor_offsets(env);
     }
     init_red_light_lateral_ranges(env);
+    if (env->red_light_next_stop_line_only) {
+        build_lane_stop_lines(env);
+    }
     if (!env->use_neighbor_cache) {
         env->obs_neighbor_scratch = (GridMapEntity *) malloc(env->grid_map->total_entities * sizeof(GridMapEntity));
     }
@@ -4123,6 +4081,7 @@ void c_close(Drive *env) {
     free(env->expert_static_agent_indices);
     free(env->pedestrians);
     free(env->stopped_vehicle_candidates);
+    free_lane_stop_lines(&env->lane_stop_lines);
     free_loaded_map_data(env);
 }
 
@@ -4673,6 +4632,13 @@ int c_set_traffic_light_lines(Drive *env, int count, const int *indices, const f
         tc->stop_line[5] = lines[k * 6 + 5];
     }
     init_red_light_lateral_ranges(env);
+    if (env->red_light_next_stop_line_only && count > 0) {
+        free_lane_stop_lines(&env->lane_stop_lines);
+        build_lane_stop_lines(env);
+        for (int i = 0; i < env->num_total_agents; i++) {
+            reset_next_stop_line(&env->agents[i]);
+        }
+    }
     return 0;
 }
 
@@ -4817,6 +4783,9 @@ static void compute_metrics(Drive *env, int agent_idx, int log_idx) {
         &signed_lane_distance,
         &lane_heading);
     set_lane_association(env, agent, lane_idx, lane_seg_idx, signed_lane_distance, lane_heading);
+    if (env->red_light_next_stop_line_only) {
+        update_next_stop_line(env, agent);
+    }
     if (lane_idx != -1 && env->compute_eval_metrics && agent->sim_speed > 0.0f
         && fabsf(signed_lane_distance) + agent->sim_width / 2.0f > MULTI_LANE_THRESHOLD) {
         agent_log->multi_lane_time += env->dt;

@@ -291,7 +291,7 @@ static RoadMapElement shared_line_lane(float *y) {
     return lane;
 }
 
-static bool shared_line_flags(int own_lanes_only, float y) {
+static bool shared_line_flags(float y) {
     TrafficControlElement tc = drive_test_light();
     tc.stop_line[1] = -SHARED_LINE_HALF_LENGTH_M;
     tc.stop_line[4] = SHARED_LINE_HALF_LENGTH_M;
@@ -301,8 +301,6 @@ static bool shared_line_flags(int own_lanes_only, float y) {
     Drive env = drive_test_light_env(&tc);
     env.road_elements = lanes;
     env.num_road_elements = 2;
-    env.red_light_own_lanes_only = own_lanes_only;
-    init_red_light_lateral_ranges(&env);
     set_light(TRAFFIC_CONTROL_STATE_RED);
     Agent agent = drive_test_driving_agent(-0.5f, 0.5f, y);
     env.agents = &agent;
@@ -310,15 +308,7 @@ static bool shared_line_flags(int own_lanes_only, float y) {
 }
 
 static int test_shared_line_neighbour_lane_flags_by_default(void) {
-    EXPECT_TRUE(shared_line_flags(0, SHARED_LANE_OFFSET_M));
-    return 0;
-}
-
-static int test_shared_line_own_lanes_only(void) {
-    EXPECT_TRUE(shared_line_flags(1, -SHARED_LANE_OFFSET_M));
-    EXPECT_FALSE(shared_line_flags(1, SHARED_LANE_OFFSET_M));
-    // the side away from the other light's lane keeps the 15 m extension against bypassing
-    EXPECT_TRUE(shared_line_flags(1, -SHARED_LINE_HALF_LENGTH_M - 5.0f));
+    EXPECT_TRUE(shared_line_flags(SHARED_LANE_OFFSET_M));
     return 0;
 }
 
@@ -342,6 +332,5 @@ int main(void) {
     RUN_TEST(test_eval_semantics_drop_training_margin);
     RUN_TEST(test_perceived_size_margin_never_inflates_detection);
     RUN_TEST(test_shared_line_neighbour_lane_flags_by_default);
-    RUN_TEST(test_shared_line_own_lanes_only);
     return test_summary(failures);
 }

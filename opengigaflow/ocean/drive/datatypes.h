@@ -95,6 +95,11 @@ struct Agent {
     int stop_sign_last_failed_idx;   // element run without stopping, not re-targeted until 20 m away
     int stop_sign_standstill_idx;    // element whose trigger box the agent last stood still in, -1 if none
     int red_light_latched_idx;       // light whose line the footprint has sat on since the violation, -1 if none
+    int red_light_lane_idx;          // lane last driven along, -1 if none; its next stop line is judged first
+    float red_light_lane_arc_m;      // position reached along that lane
+    int red_light_ahead_line_idx;    // LaneStopLines line next on that lane, -1 if none
+    int red_light_beside_line_idx;   // off lane, the one next on the lane beside, -1 if none
+    int red_light_stop_line_idx;     // the one the footprint is on, -1 if none
 
     float accel_long;
     float accel_lat;

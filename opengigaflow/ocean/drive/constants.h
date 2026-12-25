@@ -234,7 +234,9 @@ static const float STEERING_VALUES[NUM_STEERING_ACTIONS]
 #define RED_LIGHT_TRIGGER_DIST_SQ (30.0f * 30.0f)
 #define RED_LIGHT_LATERAL_EXTENSION_M 15.0f // Beyond each stop line endpoint, so the line cannot be driven around
 #define RED_LIGHT_ENTER_HEADING_THRESHOLD (M_PI / 2.0f)
-#define RED_LIGHT_SAME_DIRECTION_HEADING_RAD (M_PI / 4.0f) // lanes whose crossing bounds a red-light line
+#define RED_LIGHT_SAME_DIRECTION_HEADING_RAD (M_PI / 4.0f) // a car within this of its lane's heading drives along it
+#define RED_LIGHT_LANE_START_TOLERANCE_M 0.5f // a stop line this close to a lane's start belongs to the lanes before it
+#define RED_LIGHT_SAME_LINE_TOLERANCE_M 0.5f  // lights whose stop lines are this close along a lane share the line
 #define RED_LIGHT_TAIL_CLEARANCE_M 1.0f // CARLA's RunningRedLightTest scores the tail down to 1 m behind the rear edge
 
 // Stop sign violation detection (CaRL RunStopSign2 semantics, trigger box centred on the stop line)
