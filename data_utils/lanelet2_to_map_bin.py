@@ -6,6 +6,7 @@ Based on the Lanelet2 converter of Emerge-Lab/PufferDrive PR #572, extended for 
 - per-point lane widths (LANEWID1), lane-graph distance matrix
 - traffic lights / stop signs from regulatory elements, junction + phase ids (TLPHASE1)
 - road-edge caps on dead-end lanes, road-edge gaps where drivable lanes cross them
+- intersection_area polygons
 """
 
 import argparse
@@ -40,6 +41,7 @@ ROAD_LINE_BROKEN_SINGLE_WHITE = 11
 ROAD_LINE_SOLID_SINGLE_WHITE = 12
 ROAD_LINE_SOLID_DOUBLE_WHITE = 13
 ROAD_EDGE_BOUNDARY = 21
+MISC_INTERSECTION_AREA = 33
 TRAFFIC_CONTROL_TYPE_TRAFFIC_LIGHT = 1
 TRAFFIC_CONTROL_TYPE_STOP_SIGN = 2
 
@@ -553,6 +555,16 @@ def convert(input_path, cap_dead_ends, public_roads_only):
             cap = [(ex + nx * half_width, ey + ny * half_width, ez), (ex - nx * half_width, ey - ny * half_width, ez)]
             roads.append(build_line(cap, ROAD_EDGE_BOUNDARY))
 
+    # --- intersection areas (closed polygons; the last point joins the first) ---
+    area_count = 0
+    for way_id in sorted(way_by_id):
+        if tag_or(way_tags[way_id], "type", "") != "intersection_area":
+            continue
+        area = build_line([node_xyz[n] for n in way_node_ids(way_id)], MISC_INTERSECTION_AREA)
+        assert area["S"] >= 3, f"intersection area {way_id} has fewer than three points"
+        roads.append(area)
+        area_count += 1
+
     # --- traffic controls ---
     traffic = []
     lanes_by_regulatory = collections.defaultdict(list)
@@ -680,6 +692,7 @@ def convert(input_path, cap_dead_ends, public_roads_only):
         "dead_end_caps": dead_end_count,
         "edge_gaps_at_lane_crossings": edge_gap_count,
         "line_counts_by_type": {str(k): v for k, v in sorted(line_counts.items())},
+        "intersection_areas": area_count,
         "traffic_lights": sum(t["type"] == TRAFFIC_CONTROL_TYPE_TRAFFIC_LIGHT for t in traffic),
         "stop_signs": sum(t["type"] == TRAFFIC_CONTROL_TYPE_STOP_SIGN for t in traffic),
         "junctions": junction_count,
