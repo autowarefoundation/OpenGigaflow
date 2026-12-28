@@ -85,6 +85,9 @@ opengigaflow train env.map_dir=maps/nishishinjuku env.num_maps=1 env.speed_limit
   road network instead, convert with `--no-cap-dead-ends` and train with `env.exit_respawn=true`: an agent that
   crosses the end of such a lane leaves, and its slot re-enters at a lane without predecessors.
 - The converted maps carry no speed zones, so `env.speed_limit_random_prob` must be 0.
+- The map's intersection areas are written as polygons. With `env.red_light_intersection_area_lines=true`, the
+  red-light line of a stop line on such a border follows the border past each end, up to a road edge, another
+  stop line or 15 m.
 
 ## Train
 
