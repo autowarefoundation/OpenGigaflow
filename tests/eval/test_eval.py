@@ -386,6 +386,24 @@ def test_checkpoint_keeps_its_own_yellow_remaining_column(tmp_path, saved_yellow
     assert merged["env"]["obs_traffic_light_yellow_remaining"] is bool(saved_yellow_remaining)
 
 
+@pytest.mark.parametrize("saved_on_path_only", [None, False, True], ids=["absent", "off", "on"])
+def test_checkpoint_keeps_its_own_traffic_control_selection(tmp_path, saved_on_path_only):
+    """A config saved before the on-path selection existed has no key and must keep observing the nearest controls."""
+    saved_args = _load_config()
+    if saved_on_path_only is None:
+        del saved_args["env"]["obs_traffic_controls_on_path_only"]
+    else:
+        saved_args["env"]["obs_traffic_controls_on_path_only"] = saved_on_path_only
+    _write_checkpoint_run_dir(tmp_path / "run", saved_args)
+
+    args = _load_config()
+    args["env"]["obs_traffic_controls_on_path_only"] = True
+    args["load_model_path"] = saved_args["load_model_path"]
+    merged, _ = drive_benchmark.load_checkpoint_architecture(args)
+
+    assert merged["env"]["obs_traffic_controls_on_path_only"] is bool(saved_on_path_only)
+
+
 def test_seed_replay_writes_exactly_identical_metrics(carla_evaluation):
     args = carla_evaluation["args"]
     benchmark_config_path = carla_evaluation["benchmark_config_path"]

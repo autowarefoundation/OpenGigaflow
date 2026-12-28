@@ -133,6 +133,7 @@ class Drive(opengigaflow.VecEnv):
         obs_slots_partners_n=16,
         obs_slots_traffic_controls_n=4,
         obs_traffic_light_yellow_remaining=False,
+        obs_traffic_controls_on_path_only=False,
         traffic_lights_enabled=True,
         stop_signs_enabled=False,
         starting_map=0,
@@ -362,6 +363,9 @@ class Drive(opengigaflow.VecEnv):
         self.stop_signs_enabled = stop_signs_enabled
         self.obs_slots_traffic_controls_n = obs_slots_traffic_controls_n
         self.obs_traffic_light_yellow_remaining = int(bool(obs_traffic_light_yellow_remaining))
+        if type(obs_traffic_controls_on_path_only) is not bool:
+            raise ValueError("obs_traffic_controls_on_path_only must be a boolean")
+        self.obs_traffic_controls_on_path_only = obs_traffic_controls_on_path_only
         self.obs_norm_speed_mps = float(obs_norm_speed_mps)
         if not np.isfinite(self.obs_norm_speed_mps) or self.obs_norm_speed_mps <= 0.0:
             raise ValueError(f"obs_norm_speed_mps must be finite and > 0. Got: {obs_norm_speed_mps}")
@@ -633,6 +637,7 @@ class Drive(opengigaflow.VecEnv):
             "obs_slots_partners_n": self.obs_slots_partners_n,
             "obs_slots_traffic_controls_n": self.obs_slots_traffic_controls_n,
             "obs_traffic_light_yellow_remaining": self.obs_traffic_light_yellow_remaining,
+            "obs_traffic_controls_on_path_only": self.obs_traffic_controls_on_path_only,
             "traffic_lights_enabled": self.traffic_lights_enabled,
             "stop_signs_enabled": self.stop_signs_enabled,
             "dt": self.dt,
