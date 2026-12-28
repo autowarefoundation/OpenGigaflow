@@ -711,6 +711,11 @@ static int my_init(Drive *env, PyObject *kwargs) {
     env->dt = (float) unpack(kwargs, "dt");
     env->base_max_speed_mps = (float) unpack(kwargs, "base_max_speed_mps");
     env->max_speed_mps = (float) unpack(kwargs, "max_speed_mps");
+    env->hard_max_speed_mps = (float) unpack(kwargs, "hard_max_speed_mps");
+    if (!(env->hard_max_speed_mps > 0.0f)) {
+        PyErr_SetString(PyExc_ValueError, "hard_max_speed_mps must be a positive float");
+        return -1;
+    }
     if (!(env->max_speed_mps > 0.0f) || !isfinite(env->max_speed_mps)) {
         PyErr_SetString(PyExc_ValueError, "max_speed_mps must be a positive finite float");
         return -1;

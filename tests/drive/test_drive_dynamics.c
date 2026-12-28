@@ -81,11 +81,30 @@ static int test_jerk_stop_reset_keeps_driver_jerk(void) {
     return 0;
 }
 
+static int test_hard_max_speed_limits_forward_speed(void) {
+    srand(23);
+    Drive env = drive_test_make_env(drive_carla_map(), SIMULATION_MODE_GIGAFLOW, 1, 0);
+    Agent *agent = &env.agents[env.active_agent_indices[0]];
+    const float hard_max_speed_mps = 5.0f;
+    env.hard_max_speed_mps = hard_max_speed_mps;
+    agent->reward_coefs[REWARD_COEF_SPEED] = 1.0f;
+    agent->sim_vx = env.base_max_speed_mps * agent->cos_heading;
+    agent->sim_vy = env.base_max_speed_mps * agent->sin_heading;
+    update_agent_speed(agent);
+    ((float (*)[2]) env.actions)[0][0] = 1.0f;
+    ((float (*)[2]) env.actions)[0][1] = 0.0f;
+    move_dynamics(&env, 0, env.active_agent_indices[0]);
+    EXPECT_NEAR(agent->sim_speed, hard_max_speed_mps, 1e-4f);
+    free_allocated(&env);
+    return 0;
+}
+
 int main(void) {
     int failures = 0;
     RUN_TEST(test_jerk_action_clipping);
     RUN_TEST(test_dynamics_stopped_agent_clears_motion);
     RUN_TEST(test_dynamics_removed_agent_invalidated);
     RUN_TEST(test_jerk_stop_reset_keeps_driver_jerk);
+    RUN_TEST(test_hard_max_speed_limits_forward_speed);
     return test_summary(failures);
 }

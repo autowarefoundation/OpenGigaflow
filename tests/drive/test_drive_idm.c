@@ -64,6 +64,7 @@ static int test_desired_speed_fallback_and_lane_limit(void) {
     env.num_road_elements = 2;
     env.lane_speed_limit_mps = lane_limits;
     env.base_max_speed_mps = 20.0f;
+    env.hard_max_speed_mps = INFINITY;
     agent.current_lane_idx = 0;
     agent.route = route;
     agent.route_length = 1;
@@ -190,6 +191,7 @@ static int test_leader_selection_and_move_idm(void) {
     env.num_agents = 2;
     env.dt = 0.1f;
     env.base_max_speed_mps = 20.0f;
+    env.hard_max_speed_mps = INFINITY;
 
     IDMLeader leader = idm_find_leader_by_route_boxes(&env, 0);
     EXPECT_EQ_INT(leader.has_leader, 1);

@@ -34,6 +34,8 @@ env:
   base_max_speed_mps: 20.0
   # Speed cap when reward_randomization is off (eval); null = base_max_speed_mps. Sets C_vel = max_speed_mps / base_max_speed_mps (training range [1/a, a] below)
   max_speed_mps: null
+  # Forward speed limit applied to every agent on top of its conditioned cap; null = none
+  hard_max_speed_mps: null
   # Training C_vel ~ X(a) = 0.5 U(1/a, 1) + 0.5 U(1, a): speed cap = base_max_speed_mps * [1/a, a]; 1.5 = paper (13.3-30 m/s), 2.0 = 10-40 m/s
   conditioning_speed_scale: 2.0
   # Gigaflow spawn pose noise: lateral offset as a fraction of half the lane width, heading offset in degrees
