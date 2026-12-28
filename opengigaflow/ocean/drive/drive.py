@@ -64,6 +64,7 @@ class Drive(opengigaflow.VecEnv):
         dt=0.1,
         base_max_speed_mps=20.0,
         max_speed_mps=None,
+        hard_max_speed_mps=None,
         spawn_lateral_offset_max_frac=0.0,
         spawn_heading_max_deg=0.0,
         traffic_light_removal=True,
@@ -167,6 +168,7 @@ class Drive(opengigaflow.VecEnv):
         self.dt = dt
         self.base_max_speed_mps = float(base_max_speed_mps)
         self.max_speed_mps = self.base_max_speed_mps if max_speed_mps is None else float(max_speed_mps)
+        self.hard_max_speed_mps = float("inf") if hard_max_speed_mps is None else float(hard_max_speed_mps)
         self.spawn_lateral_offset_max_frac = float(spawn_lateral_offset_max_frac)
         self.spawn_heading_max_deg = float(spawn_heading_max_deg)
         if not 0.0 <= self.spawn_lateral_offset_max_frac <= 1.0:
@@ -636,6 +638,7 @@ class Drive(opengigaflow.VecEnv):
             "dt": self.dt,
             "base_max_speed_mps": self.base_max_speed_mps,
             "max_speed_mps": self.max_speed_mps,
+            "hard_max_speed_mps": self.hard_max_speed_mps,
             "spawn_lateral_offset_max_frac": self.spawn_lateral_offset_max_frac,
             "spawn_heading_max_deg": self.spawn_heading_max_deg,
             "traffic_light_removal": self.traffic_light_removal,

@@ -205,6 +205,7 @@ struct Drive {
     float dt;
     float base_max_speed_mps;
     float max_speed_mps;
+    float hard_max_speed_mps;
     float spawn_lateral_offset_max_frac;
     float spawn_heading_max_deg;
     int traffic_light_removal; // training: lights switched off (whole episodes, groups, single) or held green
@@ -5574,7 +5575,8 @@ static void move_dynamics(Drive *env, int action_idx, int agent_idx) {
         a_long_new = 0.0f;
         a_lat_new = 0.0f;
     } else {
-        v_new = clip(v_new, MAX_BACKWARD_SPEED, env->base_max_speed_mps * agent->reward_coefs[REWARD_COEF_SPEED]);
+        float conditioned_max_speed_mps = env->base_max_speed_mps * agent->reward_coefs[REWARD_COEF_SPEED];
+        v_new = clip(v_new, MAX_BACKWARD_SPEED, fminf(conditioned_max_speed_mps, env->hard_max_speed_mps));
     }
     if (agent->phantom_braking_counter > 0 && v_new < 0.0f) {
         v_new = 0.0f;

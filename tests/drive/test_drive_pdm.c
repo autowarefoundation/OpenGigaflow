@@ -68,6 +68,7 @@ static void world_init(PdmWorld *world, int simulation_mode, int agent_count) {
     env->num_agents = agent_count;
     env->dt = 0.1f;
     env->base_max_speed_mps = 20.0f;
+    env->hard_max_speed_mps = INFINITY;
     env->pdm_horizon_seconds = 4.0f;
     rng_seed(&env->rng_state, 7);
     for (int i = 0; i < agent_count; i++) {
