@@ -69,39 +69,43 @@ uv pip install -e ".[lanelet2]"
 curl -LO https://autoware-files.s3.us-west-2.amazonaws.com/maps/demos/sample-map-planning.zip
 unzip sample-map-planning.zip
 python data_utils/lanelet2_to_map_bin.py sample-map-planning/lanelet2_map.osm \
-  maps/kashiwanoha/kashiwanoha.bin --report maps/kashiwanoha/conversion_report.json
+  maps/kashiwanoha/kashiwanoha.bin --no-cap-dead-ends --report maps/kashiwanoha/conversion_report.json
 
 # Nishi-Shinjuku: the AWSIM map (CC BY-NC 4.0)
 curl -LO https://github.com/tier4/AWSIM/releases/download/v1.1.0/nishishinjuku_autoware_map.zip
 unzip nishishinjuku_autoware_map.zip
 python data_utils/lanelet2_to_map_bin.py nishishinjuku_autoware_map/lanelet2_map.osm \
-  maps/nishishinjuku/nishishinjuku.bin --report maps/nishishinjuku/conversion_report.json
+  maps/nishishinjuku/nishishinjuku.bin --no-cap-dead-ends --report maps/nishishinjuku/conversion_report.json
 
-opengigaflow train env.map_dir=maps/nishishinjuku env.num_maps=1 env.speed_limit_random_prob=0.0
+opengigaflow train env.map_dir=maps/nishishinjuku env.num_maps=1
 ```
 
 - The report lists lane, line and traffic-control counts, and the map origin the coordinates were shifted by.
-- Lanes without successors end in a road edge, so agents cannot drive off the map there. To train on the open
-  road network instead, convert with `--no-cap-dead-ends` and train with `env.exit_respawn=true`: an agent that
-  crosses the end of such a lane leaves, and its slot re-enters at a lane without predecessors.
-- The converted maps carry no speed zones, so `env.speed_limit_random_prob` must be 0.
+- `--no-cap-dead-ends` keeps the road network open, which the default `env.exit_respawn=true` needs: an agent that
+  crosses the end of a lane without successors leaves, and its slot re-enters at a lane without predecessors.
+  Without the flag such lanes end in a road edge, so agents cannot drive off the map there; train on those maps with
+  `env.exit_respawn=false`.
+- The converted maps carry no speed zones, so `env.speed_limit_random_prob` must stay at its default 0.
 - The map's intersection areas are written as polygons. With `env.red_light_intersection_area_lines=true`, the
   red-light line of a stop line on such a border follows the border past each end, up to a road edge, another
   stop line or 15 m.
 
 ## Train
 
-All settings, with comments, are in `opengigaflow/config/opengigaflow.yaml`. The defaults are sized for the server
-under [Recommended hardware](#recommended-hardware): 128 environment workers and a 393,216-sample minibatch per GPU. On a smaller machine, lower `vec.num_envs`,
-`train.minibatch_size` and `train.max_minibatch_size`.
+All settings, with comments, are in `opengigaflow/config/opengigaflow.yaml`. The defaults are the recipe for open
+[Autoware Lanelet2 maps](#autoware-lanelet2-maps), sized for the server under
+[Recommended hardware](#recommended-hardware): 4 environment workers of 4,096 agents and a 65,536-sample minibatch per
+GPU. The maps are not part of the repository, so every run names them with `env.map_dir` and `env.num_maps`. The CARLA
+maps in `opengigaflow/resources` have no open road ends and need the previous settings, listed in
+`tests/carla_config.py`.
 
 ```bash
 # Single node; train.data_dir is the run's folder
-opengigaflow train train.data_dir=experiments/<run>
+opengigaflow train train.data_dir=experiments/<run> env.map_dir=maps/<set> env.num_maps=<count>
 
 # Override config on the fly (Hydra syntax: dotted.key=value). An override for a setting the config
 # does not have is ignored with a WARNING on stderr, so check the log for typos.
-opengigaflow train train.data_dir=experiments/<run> train.learning_rate=0.001 env.num_agents=512
+opengigaflow train train.data_dir=experiments/<run> env.map_dir=maps/<set> env.num_maps=<count> train.learning_rate=0.001
 ```
 
 The run folder receives `config.yaml`, the latest checkpoint (`models/`), the best-scoring checkpoint so far
@@ -112,8 +116,8 @@ already holds a `trainer_state.pt` resumes it, so give every run its own folder.
 To test, here is a short local run for a machine without CUDA:
 
 ```bash
-opengigaflow train train.data_dir=experiments/<run> \
-    train.device=cpu vec.backend=Serial vec.num_envs=2 vec.batch_size=2 env.num_agents=64 \
+opengigaflow train train.data_dir=experiments/<run> env.map_dir=maps/nishishinjuku env.num_maps=1 \
+    train.device=cpu vec.backend=Serial vec.num_envs=2 vec.batch_size=2 env.num_agents=64 env.min_agents_per_env=8 \
     train.total_timesteps=8192 train.batch_size=2048 train.minibatch_size=1024 train.bptt_horizon=16
 ```
 
@@ -124,7 +128,8 @@ a GTX 1660 Ti.
 8-GPU server:
 
 ```bash
-torchrun --standalone --nnodes=1 --nproc-per-node=8 -m opengigaflow.rl train train.data_dir=experiments/<run>
+torchrun --standalone --nnodes=1 --nproc-per-node=8 -m opengigaflow.rl train train.data_dir=experiments/<run> \
+    env.map_dir=maps/<set> env.num_maps=<count>
 ```
 
 On SLURM, `RUN_NAME=<run> sbatch scripts/slurm/train.sh` trains one run on the nodes of its allocation and then
@@ -164,7 +169,7 @@ python scripts/parallel_eval.py selfplay --num-gpus 8 \
     eval.render_filter=all_infractions
 ```
 
-`vec.num_envs` is the number of environment workers per GPU (default 128, the training value), each with room for
+`vec.num_envs` is the number of environment workers per GPU (default 4, the training value), each with room for
 `eval.num_agents` agents (default 256). On a laptop or a CPU-only machine lower both, e.g. `vec.num_envs=2
 eval.num_agents=50` (about 20 minutes for `selfplay_fast` on a 10-core laptop CPU). On a GPU older than compute
 capability 8.0 (before the RTX 30 series) add `policy.fused_slot_encoder=false`. The multi-node SLURM version is
@@ -256,6 +261,36 @@ bash scripts/slurm/eval_longest6_v2.sh
 All 36 routes with 3 seeds on an 8-GPU node:
 `RUN_DIR=experiments/<run> sbatch scripts/slurm/eval_longest6_v2.sh`. The co-simulation options behind our scores
 are the same `COSIM_EVAL_DEFAULTS`, except that the policy keeps the partner slots it was trained with instead of 40.
+
+## Data generation
+
+A trained policy can drive every vehicle of a Lanelet2 map set and have the rollouts written as
+[Autoware](https://github.com/autowarefoundation/autoware) rosbags, one bag per ego vehicle, as training data for a
+planner.
+
+```bash
+# 1. Rollouts: 126 scenarios of 120 s. The world is the checkpoint's training env; the benchmark file only removes the
+#    training-time disturbances, keeps vehicles driving after an infraction and caps the speed at 60 km/h.
+#    generation_dense has 1.5 times the traffic, three times the parked vehicles and twice the pedestrians.
+opengigaflow eval generation load_model_path=experiments/<run>/final_model.pt \
+    eval.benchmark_config=opengigaflow/config/evaluation/data_generation.yaml \
+    eval.map_dir=maps/<set> env.num_maps=<count> eval.num_agents=4096 \
+    eval.render_scenarios=true eval.keep_zlib_replays=true eval.output_subdir=<tag> train.seed=<seed> vec.seed=<seed>
+
+# 2. Lane reports of the maps (repository venv)
+data_utils/export_rollouts.sh convert maps/<set> <sources_tsv> <output_root> <jobs>
+
+# 3. Rosbags (ROS 2 Humble or Jazzy with the Autoware message packages sourced)
+data_utils/export_rollouts.sh export experiments/<run>/eval/generation/<tag>/replays_zlib maps/<set> <sources_tsv> \
+    <holdout_txt> <output_root> <ego_count> <jobs> <min_ego_length_m>
+```
+
+- `<sources_tsv>` has one `<site>\t<path to lanelet2_map.osm>` line per map; sites listed in `<holdout_txt>` go to
+  the valid split. The header of `data_utils/export_rollouts.sh` describes the arguments.
+- Each bag holds the ego's kinematic state and steering, the tracked objects within 150 m, the traffic light states,
+  the turn indicators and the Lanelet2 route. `<output_root>/vehicles.json` lists the ego boxes.
+- An object on another level of a crossing is left out while it is within 6 m of the ego's path in plan view and at
+  least 3 m above or below it, so a vehicle on a bridge does not appear in the lane underneath.
 
 ## Performance
 
