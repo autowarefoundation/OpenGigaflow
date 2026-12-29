@@ -5,6 +5,8 @@
 #define LIGHT_COUNT 4
 #define STATE_COUNT 900
 #define CYCLE_STEPS 150
+// more rows than the controls in range of the probe car, so the valid count is the number selected
+#define ALL_CONTROLS_SLOT_COUNT 64
 
 static int light_states[LIGHT_COUNT][STATE_COUNT];
 
@@ -206,6 +208,81 @@ static int test_yellow_remaining_obs_counts_down_and_saturates(void) {
     return 0;
 }
 
+static int count_observed_controls(Drive *env) {
+    compute_observations(env);
+    return (int) env->observations[compute_observation_size(env) - 1];
+}
+
+// On-path selection keeps the controls the car's lane or a lane left on its route follows, and its stop sign target
+static int test_on_path_selection_observes_only_the_controls_of_own_lanes(void) {
+    Drive env = drive_test_env_config(drive_carla_map(), SIMULATION_MODE_GIGAFLOW, 1, 0);
+    env.eval_mode = 1;
+    env.obs_slots_traffic_controls_n = ALL_CONTROLS_SLOT_COUNT;
+    allocate(&env);
+    c_reset(&env);
+    TrafficControlElement *own_light = NULL;
+    for (int i = 0; i < env.num_traffic_elements && own_light == NULL; i++) {
+        TrafficControlElement *tc = &env.traffic_elements[i];
+        if (tc->type == TRAFFIC_CONTROL_TYPE_TRAFFIC_LIGHT && tc->num_controlled_lanes > 0) {
+            own_light = tc;
+        }
+    }
+    EXPECT_TRUE(own_light != NULL);
+    int own_lane_idx = own_light->controlled_lanes[0];
+    Agent *agent = &env.agents[env.active_agent_indices[0]];
+    agent->sim_x = (own_light->stop_line[0] + own_light->stop_line[3]) * 0.5f;
+    agent->sim_y = (own_light->stop_line[1] + own_light->stop_line[4]) * 0.5f;
+    agent->sim_z = (own_light->stop_line[2] + own_light->stop_line[5]) * 0.5f;
+    copy_pose_to_prev(agent);
+    int own_lane_control_count = 0;
+    int other_control_count = 0;
+    int other_control_idx = -1;
+    for (int i = 0; i < env.num_traffic_elements; i++) {
+        TrafficControlElement *tc = &env.traffic_elements[i];
+        float dx = (tc->stop_line[0] + tc->stop_line[3]) * 0.5f - agent->sim_x;
+        float dy = (tc->stop_line[1] + tc->stop_line[4]) * 0.5f - agent->sim_y;
+        float dz = (tc->stop_line[2] + tc->stop_line[5]) * 0.5f - agent->sim_z;
+        bool observable = tc->type == TRAFFIC_CONTROL_TYPE_TRAFFIC_LIGHT || tc->type == TRAFFIC_CONTROL_TYPE_STOP_SIGN;
+        if (!observable
+            || dx * dx + dy * dy + dz * dz > env.obs_range_traffic_control_m * env.obs_range_traffic_control_m) {
+            continue;
+        }
+        if (lane_follows_light(&env, tc, own_lane_idx)) {
+            own_lane_control_count++;
+        } else {
+            other_control_count++;
+            other_control_idx = i;
+        }
+    }
+    EXPECT_TRUE(own_lane_control_count >= 1);
+    EXPECT_TRUE(other_control_count >= 1);
+    EXPECT_TRUE(own_lane_control_count + other_control_count <= ALL_CONTROLS_SLOT_COUNT);
+    int *spawn_route = agent->route;
+    int spawn_route_length = agent->route_length;
+    int spawn_route_idx = agent->current_route_idx;
+    agent->route = &own_lane_idx;
+    agent->route_length = 1;
+    agent->stop_sign_target_idx = -1;
+
+    agent->current_lane_idx = -1;
+    agent->current_route_idx = 0;
+    EXPECT_EQ_INT(count_observed_controls(&env), own_lane_control_count + other_control_count);
+    env.obs_traffic_controls_on_path_only = 1;
+    EXPECT_EQ_INT(count_observed_controls(&env), own_lane_control_count);
+    agent->current_route_idx = 1; // route used up and no lane under the car: no control is on its path
+    EXPECT_EQ_INT(count_observed_controls(&env), 0);
+    agent->stop_sign_target_idx = other_control_idx;
+    EXPECT_EQ_INT(count_observed_controls(&env), 1);
+    agent->current_lane_idx = own_lane_idx;
+    EXPECT_EQ_INT(count_observed_controls(&env), own_lane_control_count + 1);
+
+    agent->route = spawn_route;
+    agent->route_length = spawn_route_length;
+    agent->current_route_idx = spawn_route_idx;
+    free_allocated(&env);
+    return 0;
+}
+
 int main(void) {
     int failures = 0;
     RUN_TEST(test_every_light_runs_its_own_cycle);
@@ -214,5 +291,6 @@ int main(void) {
     RUN_TEST(test_training_without_removal_keeps_every_light_cycling);
     RUN_TEST(test_schedule_covers_terminal_observation);
     RUN_TEST(test_yellow_remaining_obs_counts_down_and_saturates);
+    RUN_TEST(test_on_path_selection_observes_only_the_controls_of_own_lanes);
     return test_summary(failures);
 }

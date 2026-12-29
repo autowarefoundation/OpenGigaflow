@@ -203,6 +203,9 @@ env:
   # Append to every traffic-control row the seconds the light stays yellow / traffic_light_yellow_max_s (clipped at 1,
   # 0 unless yellow); co-sims feed the simulator's own timer, clipped to the same training max
   obs_traffic_light_yellow_remaining: true
+  # The traffic-control rows are the nearest controls of any road and direction. true keeps only those the car's own
+  # lane or a lane left on its route follows, the lane match of the red-light check, and the stop sign it is held to
+  obs_traffic_controls_on_path_only: false
   # Fraction of segment observation slots to drop (reduces obs size)
   obs_dropout_lane: 0.5
   obs_dropout_boundary: 0.4

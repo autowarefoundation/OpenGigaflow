@@ -703,6 +703,7 @@ static int my_init(Drive *env, PyObject *kwargs) {
     env->obs_slots_partners_n = (int) unpack(kwargs, "obs_slots_partners_n");
     env->obs_slots_traffic_controls_n = (int) unpack(kwargs, "obs_slots_traffic_controls_n");
     env->obs_traffic_light_yellow_remaining = (int) unpack(kwargs, "obs_traffic_light_yellow_remaining");
+    env->obs_traffic_controls_on_path_only = (int) unpack(kwargs, "obs_traffic_controls_on_path_only");
     env->traffic_lights_enabled = (bool) unpack(kwargs, "traffic_lights_enabled");
     env->stop_signs_enabled = (bool) unpack(kwargs, "stop_signs_enabled");
     env->obs_lane_stride = (int) unpack(kwargs, "obs_lane_stride");

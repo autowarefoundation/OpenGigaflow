@@ -292,6 +292,7 @@ struct Drive {
     int obs_slots_partners_n;
     int obs_slots_traffic_controls_n;
     int obs_traffic_light_yellow_remaining; // row gains remaining yellow / traffic_light_yellow_max_s, clipped at 1
+    int obs_traffic_controls_on_path_only;
     int traffic_lights_enabled;
     int stop_signs_enabled;
     int obs_lane_stride;
@@ -5366,6 +5367,23 @@ static int yellow_remaining_steps(const TrafficControlElement *tc, int timestep,
     return remaining_steps;
 }
 
+// the controls the red-light check holds its lane to, those of the lanes left on its route, and its stop sign target
+static bool control_on_agent_path(const Drive *env, const Agent *agent, int control_idx) {
+    const TrafficControlElement *tc = &env->traffic_elements[control_idx];
+    if (control_idx == agent->stop_sign_target_idx) {
+        return true;
+    }
+    if (agent->current_lane_idx != -1 && lane_follows_light(env, tc, agent->current_lane_idx)) {
+        return true;
+    }
+    for (int route_idx = agent->current_route_idx; route_idx < agent->route_length; route_idx++) {
+        if (lane_follows_light(env, tc, agent->route[route_idx])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static int write_traffic_control_obs(Drive *env, Agent *ego, float *obs, int obs_idx, int *traffic_control_count) {
     typedef struct {
         int idx;
@@ -5390,6 +5408,9 @@ static int write_traffic_control_obs(Drive *env, Agent *ego, float *obs, int obs
         float dz = mid_z - ego->sim_z;
         float dist_sq = dx * dx + dy * dy + dz * dz;
         if (dist_sq > env->obs_range_traffic_control_m * env->obs_range_traffic_control_m) {
+            continue;
+        }
+        if (env->obs_traffic_controls_on_path_only && !control_on_agent_path(env, ego, j)) {
             continue;
         }
         visible_controls[visible_count].idx = j;
