@@ -214,6 +214,15 @@ static int count_observed_controls(Drive *env) {
 }
 
 // On-path selection keeps the controls the car's lane or a lane left on its route follows, and its stop sign target
+static bool control_has_lane(const TrafficControlElement *tc, int lane_idx) {
+    for (int i = 0; i < tc->num_controlled_lanes; i++) {
+        if (tc->controlled_lanes[i] == lane_idx) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static int test_on_path_selection_observes_only_the_controls_of_own_lanes(void) {
     Drive env = drive_test_env_config(drive_carla_map(), SIMULATION_MODE_GIGAFLOW, 1, 0);
     env.eval_mode = 1;
@@ -223,18 +232,21 @@ static int test_on_path_selection_observes_only_the_controls_of_own_lanes(void) 
     TrafficControlElement *own_light = NULL;
     for (int i = 0; i < env.num_traffic_elements && own_light == NULL; i++) {
         TrafficControlElement *tc = &env.traffic_elements[i];
-        if (tc->type == TRAFFIC_CONTROL_TYPE_TRAFFIC_LIGHT && tc->num_controlled_lanes > 0) {
+        bool is_light = tc->type == TRAFFIC_CONTROL_TYPE_TRAFFIC_LIGHT && tc->num_controlled_lanes > 0;
+        if (is_light && env.road_elements[tc->controlled_lanes[0]].num_exits > 0) {
             own_light = tc;
         }
     }
     EXPECT_TRUE(own_light != NULL);
     int own_lane_idx = own_light->controlled_lanes[0];
+    int exit_lane_idx = env.road_elements[own_lane_idx].exit_lanes[0];
     Agent *agent = &env.agents[env.active_agent_indices[0]];
     agent->sim_x = (own_light->stop_line[0] + own_light->stop_line[3]) * 0.5f;
     agent->sim_y = (own_light->stop_line[1] + own_light->stop_line[4]) * 0.5f;
     agent->sim_z = (own_light->stop_line[2] + own_light->stop_line[5]) * 0.5f;
     copy_pose_to_prev(agent);
     int own_lane_control_count = 0;
+    int exit_lane_control_count = 0;
     int other_control_count = 0;
     int other_control_idx = -1;
     for (int i = 0; i < env.num_traffic_elements; i++) {
@@ -247,8 +259,10 @@ static int test_on_path_selection_observes_only_the_controls_of_own_lanes(void) 
             || dx * dx + dy * dy + dz * dz > env.obs_range_traffic_control_m * env.obs_range_traffic_control_m) {
             continue;
         }
-        if (lane_follows_light(&env, tc, own_lane_idx)) {
+        if (control_has_lane(tc, own_lane_idx)) {
             own_lane_control_count++;
+        } else if (control_has_lane(tc, exit_lane_idx)) {
+            exit_lane_control_count++;
         } else {
             other_control_count++;
             other_control_idx = i;
@@ -256,7 +270,7 @@ static int test_on_path_selection_observes_only_the_controls_of_own_lanes(void) 
     }
     EXPECT_TRUE(own_lane_control_count >= 1);
     EXPECT_TRUE(other_control_count >= 1);
-    EXPECT_TRUE(own_lane_control_count + other_control_count <= ALL_CONTROLS_SLOT_COUNT);
+    EXPECT_TRUE(own_lane_control_count + exit_lane_control_count + other_control_count <= ALL_CONTROLS_SLOT_COUNT);
     int *spawn_route = agent->route;
     int spawn_route_length = agent->route_length;
     int spawn_route_idx = agent->current_route_idx;
@@ -266,7 +280,9 @@ static int test_on_path_selection_observes_only_the_controls_of_own_lanes(void) 
 
     agent->current_lane_idx = -1;
     agent->current_route_idx = 0;
-    EXPECT_EQ_INT(count_observed_controls(&env), own_lane_control_count + other_control_count);
+    EXPECT_EQ_INT(
+        count_observed_controls(&env),
+        own_lane_control_count + exit_lane_control_count + other_control_count);
     env.obs_traffic_controls_on_path_only = 1;
     EXPECT_EQ_INT(count_observed_controls(&env), own_lane_control_count);
     agent->current_route_idx = 1; // route used up and no lane under the car: no control is on its path
@@ -274,7 +290,13 @@ static int test_on_path_selection_observes_only_the_controls_of_own_lanes(void) 
     agent->stop_sign_target_idx = other_control_idx;
     EXPECT_EQ_INT(count_observed_controls(&env), 1);
     agent->current_lane_idx = own_lane_idx;
-    EXPECT_EQ_INT(count_observed_controls(&env), own_lane_control_count + 1);
+    EXPECT_EQ_INT(count_observed_controls(&env), own_lane_control_count + exit_lane_control_count + 1);
+
+    agent->stop_sign_target_idx = -1;
+    agent->current_lane_idx
+        = exit_lane_idx; // past the line: the light behind and those of approaches merging in are off its path
+    EXPECT_TRUE(lane_follows_light(&env, own_light, exit_lane_idx));
+    EXPECT_EQ_INT(count_observed_controls(&env), exit_lane_control_count);
 
     agent->route = spawn_route;
     agent->route_length = spawn_route_length;
