@@ -195,6 +195,7 @@ class DriveEnvConfig:
     dt: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     base_max_speed_mps: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     max_speed_mps: float | None = _constrained_field(POSITIVE_NUMBER_CONSTRAINT, default=None)
+    hard_max_speed_mps: float | None = _constrained_field(POSITIVE_NUMBER_CONSTRAINT, default=None)
     conditioning_speed_scale: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     spawn_lateral_offset_max_frac: float = _constrained_field(PROBABILITY_CONSTRAINT)
     spawn_heading_max_deg: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
@@ -205,6 +206,12 @@ class DriveEnvConfig:
     stopped_vehicle_branch_clearance_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     stopped_vehicle_edge_margin_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     stopped_vehicle_traffic_side: TrafficSide = MISSING
+    train_bus_ratio: float = _constrained_field(PROBABILITY_CONSTRAINT)
+    eval_bus_ratio: float = _constrained_field(PROBABILITY_CONSTRAINT)
+    bus_length_min_m: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
+    bus_length_max_m: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
+    bus_width_min_m: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
+    bus_width_max_m: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
     pose_noise_xy_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     pose_noise_yaw_deg: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
     speed_limit_random_prob: float = _constrained_field(PROBABILITY_CONSTRAINT)
@@ -217,7 +224,7 @@ class DriveEnvConfig:
     stop_sign_behavior: InfractionBehavior = MISSING
     disable_red_light_infractions: bool = MISSING
     red_light_train_front_margin_m: float = _constrained_field(NONNEGATIVE_NUMBER_CONSTRAINT)
-    red_light_own_lanes_only: bool = MISSING
+    red_light_intersection_area_lines: bool = MISSING
     disable_stop_sign_infractions: bool = MISSING
     exit_respawn: bool = MISSING
     traffic_light_green_min_s: float = _constrained_field(POSITIVE_NUMBER_CONSTRAINT)
@@ -276,6 +283,7 @@ class DriveEnvConfig:
     obs_slots_partners_n: int = _constrained_field(NONNEGATIVE_INT_CONSTRAINT)
     obs_slots_traffic_controls_n: int = _constrained_field(NONNEGATIVE_INT_CONSTRAINT)
     obs_traffic_light_yellow_remaining: bool = MISSING
+    obs_traffic_controls_on_path_only: bool = MISSING
     obs_dropout_lane: float = _constrained_field(PROBABILITY_CONSTRAINT)
     obs_dropout_boundary: float = _constrained_field(PROBABILITY_CONSTRAINT)
     obs_lane_stride: int = _constrained_field(POSITIVE_INT_CONSTRAINT)

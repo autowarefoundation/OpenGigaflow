@@ -131,6 +131,8 @@ def load_checkpoint_architecture(args):
     accepted_env_keys = opengigaflow_constructor_keys()
     # a config saved before this obs column existed carries no key: that policy has no such column
     merged["env"]["obs_traffic_light_yellow_remaining"] = False
+    # likewise a policy saved before the on-path selection existed saw the nearest controls of any road
+    merged["env"]["obs_traffic_controls_on_path_only"] = False
     merged["env"].update({key: value for key, value in checkpoint_env.items() if key in accepted_env_keys})
     if "policy_name" not in checkpoint_config:
         raise opengigaflow.APIUsageError("Checkpoint config is missing policy_name")

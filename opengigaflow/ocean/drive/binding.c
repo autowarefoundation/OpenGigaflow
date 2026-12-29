@@ -657,7 +657,7 @@ static int my_init(Drive *env, PyObject *kwargs) {
     env->disable_red_light_infractions = (int) unpack(kwargs, "disable_red_light_infractions");
     env->disable_stop_sign_infractions = (int) unpack(kwargs, "disable_stop_sign_infractions");
     env->exit_respawn = (int) unpack(kwargs, "exit_respawn");
-    env->red_light_own_lanes_only = (int) unpack(kwargs, "red_light_own_lanes_only");
+    env->red_light_intersection_area_lines = (int) unpack(kwargs, "red_light_intersection_area_lines");
     env->traffic_light_green_min_s = (float) unpack(kwargs, "traffic_light_green_min_s");
     env->traffic_light_yellow_min_s = (float) unpack(kwargs, "traffic_light_yellow_min_s");
     env->traffic_light_yellow_max_s = (float) unpack(kwargs, "traffic_light_yellow_max_s");
@@ -703,6 +703,7 @@ static int my_init(Drive *env, PyObject *kwargs) {
     env->obs_slots_partners_n = (int) unpack(kwargs, "obs_slots_partners_n");
     env->obs_slots_traffic_controls_n = (int) unpack(kwargs, "obs_slots_traffic_controls_n");
     env->obs_traffic_light_yellow_remaining = (int) unpack(kwargs, "obs_traffic_light_yellow_remaining");
+    env->obs_traffic_controls_on_path_only = (int) unpack(kwargs, "obs_traffic_controls_on_path_only");
     env->traffic_lights_enabled = (bool) unpack(kwargs, "traffic_lights_enabled");
     env->stop_signs_enabled = (bool) unpack(kwargs, "stop_signs_enabled");
     env->obs_lane_stride = (int) unpack(kwargs, "obs_lane_stride");
@@ -711,6 +712,11 @@ static int my_init(Drive *env, PyObject *kwargs) {
     env->dt = (float) unpack(kwargs, "dt");
     env->base_max_speed_mps = (float) unpack(kwargs, "base_max_speed_mps");
     env->max_speed_mps = (float) unpack(kwargs, "max_speed_mps");
+    env->hard_max_speed_mps = (float) unpack(kwargs, "hard_max_speed_mps");
+    if (!(env->hard_max_speed_mps > 0.0f)) {
+        PyErr_SetString(PyExc_ValueError, "hard_max_speed_mps must be a positive float");
+        return -1;
+    }
     if (!(env->max_speed_mps > 0.0f) || !isfinite(env->max_speed_mps)) {
         PyErr_SetString(PyExc_ValueError, "max_speed_mps must be a positive finite float");
         return -1;
@@ -807,6 +813,22 @@ static int my_init(Drive *env, PyObject *kwargs) {
             "stopped vehicles need 0 <= stopped_vehicle_count <= %d (> 0 only in gigaflow without cosim partner "
             "slots), finite, non-negative clearances and edge margin, and a TRAFFIC_SIDE_* traffic side",
             STOPPED_VEHICLE_MAX_COUNT);
+        return -1;
+    }
+    env->train_bus_ratio = (float) unpack(kwargs, "train_bus_ratio");
+    env->eval_bus_ratio = (float) unpack(kwargs, "eval_bus_ratio");
+    env->bus_length_min_m = (float) unpack(kwargs, "bus_length_min_m");
+    env->bus_length_max_m = (float) unpack(kwargs, "bus_length_max_m");
+    env->bus_width_min_m = (float) unpack(kwargs, "bus_width_min_m");
+    env->bus_width_max_m = (float) unpack(kwargs, "bus_width_max_m");
+    bool bus_valid = env->train_bus_ratio >= 0.0f && env->train_bus_ratio <= 1.0f && env->eval_bus_ratio >= 0.0f
+        && env->eval_bus_ratio <= 1.0f && env->bus_length_min_m > 0.0f && env->bus_length_min_m <= env->bus_length_max_m
+        && isfinite(env->bus_length_max_m) && env->bus_width_min_m > 0.0f
+        && env->bus_width_min_m <= env->bus_width_max_m && env->bus_width_max_m <= env->bus_length_min_m;
+    if (!bus_valid) {
+        PyErr_SetString(
+            PyExc_ValueError,
+            "buses need train/eval ratios in [0, 1] and finite 0 < width min <= width max <= length min <= length max");
         return -1;
     }
     env->reward_conditioning = (bool) unpack(kwargs, "reward_conditioning");

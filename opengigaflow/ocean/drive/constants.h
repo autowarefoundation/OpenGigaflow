@@ -34,6 +34,7 @@
 #define MISC_UNKNOWN 30
 #define MISC_CROSSWALK 31
 #define MISC_SPEED_BUMP 32
+#define MISC_INTERSECTION_AREA 33 // closed polygon around an intersection's drivable area
 
 // -- TRAFFIC CONTROL TYPE
 #define TRAFFIC_CONTROL_TYPE_NONE 0
@@ -149,14 +150,10 @@ static const float STEERING_VALUES[NUM_STEERING_ACTIONS]
 #define SPAWN_OFFROAD_SCALE_FACTOR 1.1f
 #define MAX_SPAWN_ATTEMPTS 30
 #define SPAWN_HEIGHT_M 1.5f
-#define TRAIN_SPAWN_LENGTH_MIN_M 0.8f
-#define TRAIN_SPAWN_LENGTH_MAX_M 12.0f
-#define TRAIN_SPAWN_WIDTH_MIN_M 0.8f
-#define TRAIN_SPAWN_WIDTH_MAX_M 3.0f
-#define EVAL_SPAWN_LENGTH_MIN_M 2.0f // eval spawns car-sized boxes
-#define EVAL_SPAWN_LENGTH_MAX_M 12.0f
-#define EVAL_SPAWN_WIDTH_MIN_M 1.5f
-#define EVAL_SPAWN_WIDTH_MAX_M 2.5f
+#define CAR_SPAWN_LENGTH_MIN_M 2.0f
+#define CAR_SPAWN_LENGTH_MAX_M 5.5f
+#define CAR_SPAWN_WIDTH_MIN_M 1.5f
+#define CAR_SPAWN_WIDTH_MAX_M 2.5f
 #define EVAL_SPAWN_EDGE_CLEARANCE_M 0.5f // Rear swing on a first full-lock turn must not clip the road edge
 // Replay self-play: logged vehicles failing these are created static instead of policy-controlled
 #define REPLAY_SPAWN_EDGE_CLEARANCE_M 0.5f                      // Car box must stay this far from the road edge
@@ -234,7 +231,6 @@ static const float STEERING_VALUES[NUM_STEERING_ACTIONS]
 #define RED_LIGHT_TRIGGER_DIST_SQ (30.0f * 30.0f)
 #define RED_LIGHT_LATERAL_EXTENSION_M 15.0f // Beyond each stop line endpoint, so the line cannot be driven around
 #define RED_LIGHT_ENTER_HEADING_THRESHOLD (M_PI / 2.0f)
-#define RED_LIGHT_SAME_DIRECTION_HEADING_RAD (M_PI / 4.0f) // lanes whose crossing bounds a red-light line
 #define RED_LIGHT_TAIL_CLEARANCE_M 1.0f // CARLA's RunningRedLightTest scores the tail down to 1 m behind the rear edge
 
 // Stop sign violation detection (CaRL RunStopSign2 semantics, trigger box centred on the stop line)
@@ -279,6 +275,7 @@ static const int ROAD_OFFSETS[ROAD_QUERY_CELL_COUNT][2]
 // Max snap distance from an externally-set (co-sim) goal waypoint to its lane; route goals are
 // already lane-centered upstream, so anything farther is off the drivable network -> no lane.
 #define GOAL_LANE_SNAP_MAX_DIST_M 6.0f
+#define GOAL_PASS_LATERAL_MAX_M 3.0f
 #define GOAL_LANE_ALIGN_SIN_LIMIT 0.7071f // sin(45 deg): reject > 45 deg divergence mod 180
 #define GOAL_LANE_ALIGN_COS_MIN 0.0f      // cos(90 deg): reject lanes not generally co-directional
 #define LANE_GRAPH_DISTANCE_NORM_M 500.0f // normalization for the GPS lane-distance feature

@@ -42,9 +42,10 @@ env:
   scripted_pedestrian_ratio: 0.0
   min_stopped_vehicles_per_lane_km: 0.0  # a checkpoint's training density would change the benchmarks and abort the replay ones
   max_stopped_vehicles_per_lane_km: 0.0
-  # the training defaults target open Lanelet2 maps; the benchmarks keep their own agent counts and red-light lines
+  # the training defaults target open Lanelet2 maps; the benchmarks keep their own agent counts, sizes and red-light lines
   exit_respawn: false
-  red_light_own_lanes_only: false
+  red_light_intersection_area_lines: false
+  eval_bus_ratio: 0.0
   min_agents_per_lane_km: 0.0
   max_agents_per_lane_km: 0.0
 

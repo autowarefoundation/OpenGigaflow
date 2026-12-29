@@ -34,6 +34,8 @@ env:
   base_max_speed_mps: 20.0
   # Speed cap when reward_randomization is off (eval); null = base_max_speed_mps. Sets C_vel = max_speed_mps / base_max_speed_mps (training range [1/a, a] below)
   max_speed_mps: null
+  # Forward speed limit applied to every agent on top of its conditioned cap; null = none
+  hard_max_speed_mps: null
   # Training C_vel ~ X(a) = 0.5 U(1/a, 1) + 0.5 U(1, a): speed cap = base_max_speed_mps * [1/a, a]; 1.5 = paper (13.3-30 m/s), 2.0 = 10-40 m/s
   conditioning_speed_scale: 2.0
   # Gigaflow spawn pose noise: lateral offset as a fraction of half the lane width, heading offset in degrees
@@ -53,6 +55,14 @@ env:
   stopped_vehicle_branch_clearance_m: 5.0
   stopped_vehicle_edge_margin_m: 0.3
   stopped_vehicle_traffic_side: auto
+  # Spawns are car-sized boxes; this share of train / eval spawns gets a bus-sized box in the ranges below instead
+  # (j6_gen2 is 7.2 m, erga 10.9 m long)
+  train_bus_ratio: 0.1
+  eval_bus_ratio: 0.1
+  bus_length_min_m: 7.0
+  bus_length_max_m: 11.5
+  bus_width_min_m: 2.1
+  bus_width_max_m: 2.5
   # Gigaflow dynamics randomization: per-step brownian pose buffeting (std in meters / degrees); 0 disables
   pose_noise_xy_m: 0.025
   pose_noise_yaw_deg: 0.25
@@ -80,9 +90,10 @@ env:
   # RunningRedLightTest scores) and its front edge while red, moving or standing: a yellow entry must clear the line
   # by 1 m. Training-only margin (m): the front edge has to stop that much earlier; eval and co-sim use the real edge
   red_light_train_front_margin_m: 0.3
-  # A red-light line reaches 15 m past each end so it cannot be driven around. true ends it, on each side, at the near
-  # edge of the first same-direction lane that follows another light, so lanes sharing a stop line keep their own signal
-  red_light_own_lanes_only: true
+  # A red-light line reaches 15 m past each end so it cannot be driven around. true stops it earlier at a road edge,
+  # following the map's intersection area border past an end that lies on one, and judges a car driving along its
+  # lane only by the lights that lane follows
+  red_light_intersection_area_lines: true
   # Skip stop sign violation detection (metrics, reward, behavior); the sign obs still turn red/green
   disable_stop_sign_infractions: false
   # Cars crossing the end of a lane without successors leave, and their slot re-enters at a lane without
@@ -192,6 +203,9 @@ env:
   # Append to every traffic-control row the seconds the light stays yellow / traffic_light_yellow_max_s (clipped at 1,
   # 0 unless yellow); co-sims feed the simulator's own timer, clipped to the same training max
   obs_traffic_light_yellow_remaining: true
+  # The traffic-control rows are the nearest controls of any road and direction. true keeps only those the car's own
+  # lane or a lane left on its route follows, the lane match of the red-light check, and the stop sign it is held to
+  obs_traffic_controls_on_path_only: true
   # Fraction of segment observation slots to drop (reduces obs size)
   obs_dropout_lane: 0.5
   obs_dropout_boundary: 0.4

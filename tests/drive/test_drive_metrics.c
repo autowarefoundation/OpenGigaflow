@@ -106,6 +106,43 @@ static void place_agent_on_goal(Agent *agent, int goal_idx, float goal_speed, fl
     copy_pose_to_prev(agent);
 }
 
+static void pass_beside_goal(Agent *agent, float goal_lateral_m) {
+    place_agent_on_goal(agent, 0, 3.0f, 10.0f);
+    agent->reward_coefs[REWARD_COEF_GOAL_RADIUS] = 2.0f;
+    float side_x = -agent->sin_heading * goal_lateral_m;
+    float side_y = agent->cos_heading * goal_lateral_m;
+    agent->list_goal_x[0] = agent->current_goal_x = agent->sim_x + side_x;
+    agent->list_goal_y[0] = agent->current_goal_y = agent->sim_y + side_y;
+    agent->prev_x = agent->sim_x - agent->cos_heading;
+    agent->prev_y = agent->sim_y - agent->sin_heading;
+    agent->sim_x += 0.5f * agent->cos_heading;
+    agent->sim_y += 0.5f * agent->sin_heading;
+}
+
+static int test_metric_goal_passed_beside_counts_within_lane_width(void) {
+    srand(11);
+    Drive env = drive_test_make_env(drive_carla_map(), SIMULATION_MODE_GIGAFLOW, 1, 0);
+    int agent_idx = env.active_agent_indices[0];
+    Agent *agent = &env.agents[agent_idx];
+    EXPECT_TRUE(agent->goal_count >= 2);
+    float start_x = agent->sim_x, start_y = agent->sim_y;
+
+    pass_beside_goal(agent, 2.5f);
+    compute_metrics(&env, agent_idx, 0);
+    EXPECT_NEAR(agent->metrics_array[REACHED_GOAL_IDX], 1.0f, 1e-6f);
+    EXPECT_EQ_INT(agent->current_goal_idx, 1);
+
+    agent->sim_x = start_x;
+    agent->sim_y = start_y;
+    pass_beside_goal(agent, 3.5f);
+    compute_metrics(&env, agent_idx, 0);
+    EXPECT_NEAR(agent->metrics_array[REACHED_GOAL_IDX], 0.0f, 1e-6f);
+    EXPECT_EQ_INT(agent->current_goal_idx, 0);
+
+    free_allocated(&env);
+    return 0;
+}
+
 static int test_metric_final_goal_requires_speed(void) {
     srand(11);
     Drive env = drive_test_make_env(drive_carla_map(), SIMULATION_MODE_GIGAFLOW, 1, 0);
@@ -240,6 +277,7 @@ int main(void) {
     RUN_TEST(test_metric_invalid_position_resets);
     RUN_TEST(test_metric_on_road_lane_alignment);
     RUN_TEST(test_metric_final_goal_requires_speed);
+    RUN_TEST(test_metric_goal_passed_beside_counts_within_lane_width);
     RUN_TEST(test_metric_stop_sign_infraction_can_be_disabled);
     RUN_TEST(test_metric_mutual_collision_counts_one_infraction);
     RUN_TEST(test_metric_non_mutual_collision_counts_per_agent);

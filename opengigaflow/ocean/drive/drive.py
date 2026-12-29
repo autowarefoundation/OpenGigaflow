@@ -51,7 +51,7 @@ class Drive(opengigaflow.VecEnv):
         disable_red_light_infractions=False,
         disable_stop_sign_infractions=False,
         exit_respawn=False,
-        red_light_own_lanes_only=False,
+        red_light_intersection_area_lines=False,
         traffic_light_green_min_s=3.0,
         traffic_light_yellow_min_s=2.0,
         traffic_light_yellow_max_s=3.0,
@@ -64,6 +64,7 @@ class Drive(opengigaflow.VecEnv):
         dt=0.1,
         base_max_speed_mps=20.0,
         max_speed_mps=None,
+        hard_max_speed_mps=None,
         spawn_lateral_offset_max_frac=0.0,
         spawn_heading_max_deg=0.0,
         traffic_light_removal=True,
@@ -94,6 +95,12 @@ class Drive(opengigaflow.VecEnv):
         stopped_vehicle_stop_line_clearance_m=40.0,
         stopped_vehicle_branch_clearance_m=20.0,
         stopped_vehicle_edge_margin_m=0.3,
+        train_bus_ratio=0.0,
+        eval_bus_ratio=0.0,
+        bus_length_min_m=7.0,
+        bus_length_max_m=11.5,
+        bus_width_min_m=2.1,
+        bus_width_max_m=2.5,
         stopped_vehicle_traffic_side="auto",
         simulation_mode="gigaflow",
         termination_mode=False,
@@ -132,6 +139,7 @@ class Drive(opengigaflow.VecEnv):
         obs_slots_partners_n=16,
         obs_slots_traffic_controls_n=4,
         obs_traffic_light_yellow_remaining=False,
+        obs_traffic_controls_on_path_only=False,
         traffic_lights_enabled=True,
         stop_signs_enabled=False,
         starting_map=0,
@@ -167,6 +175,7 @@ class Drive(opengigaflow.VecEnv):
         self.dt = dt
         self.base_max_speed_mps = float(base_max_speed_mps)
         self.max_speed_mps = self.base_max_speed_mps if max_speed_mps is None else float(max_speed_mps)
+        self.hard_max_speed_mps = float("inf") if hard_max_speed_mps is None else float(hard_max_speed_mps)
         self.spawn_lateral_offset_max_frac = float(spawn_lateral_offset_max_frac)
         self.spawn_heading_max_deg = float(spawn_heading_max_deg)
         if not 0.0 <= self.spawn_lateral_offset_max_frac <= 1.0:
@@ -253,9 +262,9 @@ class Drive(opengigaflow.VecEnv):
         self.traffic_light_behavior = infraction_behavior_values[traffic_light_behavior]
         self.disable_red_light_infractions = bool(disable_red_light_infractions)
         self.disable_stop_sign_infractions = bool(disable_stop_sign_infractions)
-        if type(red_light_own_lanes_only) is not bool:
-            raise ValueError("red_light_own_lanes_only must be a boolean")
-        self.red_light_own_lanes_only = red_light_own_lanes_only
+        if type(red_light_intersection_area_lines) is not bool:
+            raise ValueError("red_light_intersection_area_lines must be a boolean")
+        self.red_light_intersection_area_lines = red_light_intersection_area_lines
         self.traffic_light_green_min_s = float(traffic_light_green_min_s)
         self.traffic_light_yellow_min_s = float(traffic_light_yellow_min_s)
         self.traffic_light_yellow_max_s = float(traffic_light_yellow_max_s)
@@ -335,6 +344,12 @@ class Drive(opengigaflow.VecEnv):
         self.stopped_vehicle_stop_line_clearance_m = float(stopped_vehicle_stop_line_clearance_m)
         self.stopped_vehicle_branch_clearance_m = float(stopped_vehicle_branch_clearance_m)
         self.stopped_vehicle_edge_margin_m = float(stopped_vehicle_edge_margin_m)
+        self.train_bus_ratio = float(train_bus_ratio)
+        self.eval_bus_ratio = float(eval_bus_ratio)
+        self.bus_length_min_m = float(bus_length_min_m)
+        self.bus_length_max_m = float(bus_length_max_m)
+        self.bus_width_min_m = float(bus_width_min_m)
+        self.bus_width_max_m = float(bus_width_max_m)
         self.stopped_vehicle_traffic_side = {
             "auto": binding.TRAFFIC_SIDE_AUTO,
             "left": binding.TRAFFIC_SIDE_LEFT,
@@ -360,6 +375,9 @@ class Drive(opengigaflow.VecEnv):
         self.stop_signs_enabled = stop_signs_enabled
         self.obs_slots_traffic_controls_n = obs_slots_traffic_controls_n
         self.obs_traffic_light_yellow_remaining = int(bool(obs_traffic_light_yellow_remaining))
+        if type(obs_traffic_controls_on_path_only) is not bool:
+            raise ValueError("obs_traffic_controls_on_path_only must be a boolean")
+        self.obs_traffic_controls_on_path_only = obs_traffic_controls_on_path_only
         self.obs_norm_speed_mps = float(obs_norm_speed_mps)
         if not np.isfinite(self.obs_norm_speed_mps) or self.obs_norm_speed_mps <= 0.0:
             raise ValueError(f"obs_norm_speed_mps must be finite and > 0. Got: {obs_norm_speed_mps}")
@@ -609,7 +627,7 @@ class Drive(opengigaflow.VecEnv):
             "traffic_light_behavior": self.traffic_light_behavior,
             "disable_red_light_infractions": self.disable_red_light_infractions,
             "disable_stop_sign_infractions": self.disable_stop_sign_infractions,
-            "red_light_own_lanes_only": self.red_light_own_lanes_only,
+            "red_light_intersection_area_lines": self.red_light_intersection_area_lines,
             "traffic_light_green_min_s": self.traffic_light_green_min_s,
             "traffic_light_yellow_min_s": self.traffic_light_yellow_min_s,
             "traffic_light_yellow_max_s": self.traffic_light_yellow_max_s,
@@ -631,11 +649,13 @@ class Drive(opengigaflow.VecEnv):
             "obs_slots_partners_n": self.obs_slots_partners_n,
             "obs_slots_traffic_controls_n": self.obs_slots_traffic_controls_n,
             "obs_traffic_light_yellow_remaining": self.obs_traffic_light_yellow_remaining,
+            "obs_traffic_controls_on_path_only": self.obs_traffic_controls_on_path_only,
             "traffic_lights_enabled": self.traffic_lights_enabled,
             "stop_signs_enabled": self.stop_signs_enabled,
             "dt": self.dt,
             "base_max_speed_mps": self.base_max_speed_mps,
             "max_speed_mps": self.max_speed_mps,
+            "hard_max_speed_mps": self.hard_max_speed_mps,
             "spawn_lateral_offset_max_frac": self.spawn_lateral_offset_max_frac,
             "spawn_heading_max_deg": self.spawn_heading_max_deg,
             "traffic_light_removal": self.traffic_light_removal,
@@ -662,6 +682,12 @@ class Drive(opengigaflow.VecEnv):
             "stopped_vehicle_stop_line_clearance_m": self.stopped_vehicle_stop_line_clearance_m,
             "stopped_vehicle_branch_clearance_m": self.stopped_vehicle_branch_clearance_m,
             "stopped_vehicle_edge_margin_m": self.stopped_vehicle_edge_margin_m,
+            "train_bus_ratio": self.train_bus_ratio,
+            "eval_bus_ratio": self.eval_bus_ratio,
+            "bus_length_min_m": self.bus_length_min_m,
+            "bus_length_max_m": self.bus_length_max_m,
+            "bus_width_min_m": self.bus_width_min_m,
+            "bus_width_max_m": self.bus_width_max_m,
             "stopped_vehicle_traffic_side": self.stopped_vehicle_traffic_side,
             "init_step": self.init_step,
             "init_step_min_horizon": self.init_step_min_horizon,
