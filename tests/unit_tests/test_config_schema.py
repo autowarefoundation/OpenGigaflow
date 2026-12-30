@@ -19,6 +19,7 @@ from opengigaflow.config_schema import (
 )
 from opengigaflow.ocean.drive import binding
 from opengigaflow.rl import load_config
+from tests.carla_config import CARLA_OVERRIDES
 
 
 def _screaming_snake(name):
@@ -31,7 +32,7 @@ _DRIFT_CHECKED_ENUMS = (SimulationMode, InfractionBehavior, ControlMode, Control
 class TestConfigSchema(unittest.TestCase):
     def test_valid_config_loads_with_plain_strings(self):
         """Final validation keeps the plain-dict contract: enum fields come back as strings, not Enum members."""
-        args = load_config("opengigaflow", overrides=[])
+        args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
         self.assertIsNone(validate_opengigaflow_config(args, "test"))
         self.assertIsInstance(args["env"]["collision_behavior"], str)
         self.assertIn(args["env"]["collision_behavior"], ("ignore", "stop"))
@@ -51,7 +52,7 @@ class TestConfigSchema(unittest.TestCase):
         self.assertIs(args["env"]["use_map_cache"], False)
 
     def test_legacy_zero_or_one_values_normalize_to_booleans(self):
-        args = load_config("opengigaflow", overrides=[])
+        args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
         args["env"].update(
             {
                 "use_map_cache": 1,
@@ -126,7 +127,7 @@ class TestConfigSchema(unittest.TestCase):
             self.assertEqual(getattr(binding, const_name), member.value)
 
     def test_training_batch_relationships_are_checked(self):
-        args = load_config("opengigaflow", overrides=[])
+        args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
 
         invalid = {**args, "train": {**args["train"], "batch_size": "auto", "bptt_horizon": "auto"}}
         with self.assertRaisesRegex(opengigaflow.APIUsageError, "batch_size and bptt_horizon"):
@@ -186,7 +187,7 @@ class TestConfigSchema(unittest.TestCase):
             validate_opengigaflow_config(invalid, "test")
 
     def test_semantic_error_separates_field_path_from_context(self):
-        args = load_config("opengigaflow", overrides=[])
+        args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
         args["env"]["obs_lane_stride"] = 0
 
         with self.assertRaisesRegex(
@@ -196,7 +197,7 @@ class TestConfigSchema(unittest.TestCase):
             validate_opengigaflow_config(args, "training")
 
     def test_failure_replay_rejects_scenario_rendering(self):
-        args = load_config("opengigaflow", overrides=[])
+        args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
         args["eval"]["failure_replay_csv"] = "failures.csv"
         args["eval"]["render_filter"] = "collision"
         args["eval"]["render_scenarios"] = True
@@ -205,7 +206,7 @@ class TestConfigSchema(unittest.TestCase):
             validate_opengigaflow_config(args, "test")
 
     def test_preload_map_cache_requires_use_map_cache(self):
-        args = load_config("opengigaflow", overrides=[])
+        args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
         args["env"]["preload_map_cache"] = True
         args["env"]["use_map_cache"] = False
 
@@ -213,7 +214,7 @@ class TestConfigSchema(unittest.TestCase):
             validate_opengigaflow_config(args, "test")
 
     def test_partner_blindness_prob_min_must_not_exceed_max(self):
-        args = load_config("opengigaflow", overrides=[])
+        args = load_config("opengigaflow", overrides=CARLA_OVERRIDES)
         args["env"]["partner_blindness_prob_min"] = 0.5
         args["env"]["partner_blindness_prob"] = 0.1
 

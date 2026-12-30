@@ -7,6 +7,7 @@ import torch
 
 import opengigaflow
 import opengigaflow.pytorch as P
+from tests.carla_config import CARLA_OVERRIDES
 
 
 # discrete action index -> (long, lat), like the policy's action_table[num_classes, 2]
@@ -131,7 +132,7 @@ def test_shipped_config_declares_a_valid_action_selection():
     """A config refactor that drops or renames eval.action_selection fails here, not at the first eval run."""
     import opengigaflow.rl as rl
 
-    args = rl.load_config("opengigaflow", overrides=[])
+    args = rl.load_config("opengigaflow", overrides=CARLA_OVERRIDES)
     assert args["eval"]["action_selection"] in VALID_ACTION_SELECTIONS
 
 
@@ -150,7 +151,7 @@ def test_drive_mean_action_is_exact_in_physical_units():
     from opengigaflow.ocean.drive import binding
     from opengigaflow.ocean.drive.drive import Drive as DriveEnv
 
-    args = rl.load_config("opengigaflow", overrides=[])
+    args = rl.load_config("opengigaflow", overrides=CARLA_OVERRIDES)
     env = DriveEnv(num_agents=64, map_dir="opengigaflow/resources/carla", num_maps=1, scenario_length=200)
     try:
         policy = ocean_torch.Drive(env, **args["policy"])
