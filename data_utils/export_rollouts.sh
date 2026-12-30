@@ -55,5 +55,5 @@ done | xargs -P "${JOBS}" -d '\n' -I{} bash -c '
     --map_report "$2/${name}.json" --map_dir "${map_dir}" --output_root "$3" --area_map_id "${name}" \
     --area_map_version_id "$(basename "${map_dir}")" --project_prefix sim --split "${split}" --sim_dt_s 0.3 \
     --ego_count "$4" --min_ego_duration_s 30 --min_ego_length_m "$5" --perception_range_m 150 --seed 0 \
-    > "$3/logs/${name}.log" 2>&1 && echo "OK ${name} ${split}" || { echo "FAILED export ${name}"; exit 1; }' \
+    > "$3/logs/$(basename "${replay}" .replay.zlib).log" 2>&1 && echo "OK ${name} ${split}" || { echo "FAILED export ${replay}"; exit 1; }' \
   "${REPO}" "${MAP_BIN_DIR}" "${REPORT_DIR}" "${OUTPUT_ROOT}" "${EGO_COUNT}" "${MIN_EGO_LENGTH_M}"
