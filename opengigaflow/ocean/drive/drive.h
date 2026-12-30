@@ -5367,17 +5367,37 @@ static int yellow_remaining_steps(const TrafficControlElement *tc, int timestep,
     return remaining_steps;
 }
 
-// the controls the red-light check holds its lane to, those of the lanes left on its route, and its stop sign target
+static bool lane_enters_lane(const Drive *env, int lane_idx, int next_lane_idx) {
+    const RoadMapElement *next_lane = &env->road_elements[next_lane_idx];
+    for (int i = 0; i < next_lane->num_entries; i++) {
+        if (next_lane->entry_lanes[i] == lane_idx) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool lane_left_on_route(const Agent *agent, int lane_idx) {
+    for (int route_idx = agent->current_route_idx; route_idx < agent->route_length; route_idx++) {
+        if (agent->route[route_idx] == lane_idx) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// its stop sign target, and the controls of its lane, of the lanes its lane enters and of the lanes left on its route
 static bool control_on_agent_path(const Drive *env, const Agent *agent, int control_idx) {
     const TrafficControlElement *tc = &env->traffic_elements[control_idx];
     if (control_idx == agent->stop_sign_target_idx) {
         return true;
     }
-    if (agent->current_lane_idx != -1 && lane_follows_light(env, tc, agent->current_lane_idx)) {
-        return true;
-    }
-    for (int route_idx = agent->current_route_idx; route_idx < agent->route_length; route_idx++) {
-        if (lane_follows_light(env, tc, agent->route[route_idx])) {
+    for (int i = 0; i < tc->num_controlled_lanes; i++) {
+        int controlled_lane_idx = tc->controlled_lanes[i];
+        if (controlled_lane_idx == agent->current_lane_idx || lane_left_on_route(agent, controlled_lane_idx)) {
+            return true;
+        }
+        if (agent->current_lane_idx != -1 && lane_enters_lane(env, agent->current_lane_idx, controlled_lane_idx)) {
             return true;
         }
     }
