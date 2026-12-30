@@ -262,36 +262,6 @@ All 36 routes with 3 seeds on an 8-GPU node:
 `RUN_DIR=experiments/<run> sbatch scripts/slurm/eval_longest6_v2.sh`. The co-simulation options behind our scores
 are the same `COSIM_EVAL_DEFAULTS`, except that the policy keeps the partner slots it was trained with instead of 40.
 
-## Data generation
-
-A trained policy can drive every vehicle of a Lanelet2 map set and have the rollouts written as
-[Autoware](https://github.com/autowarefoundation/autoware) rosbags, one bag per ego vehicle, as training data for a
-planner.
-
-```bash
-# 1. Rollouts: 126 scenarios of 120 s. The world is the checkpoint's training env; the benchmark file only removes the
-#    training-time disturbances, keeps vehicles driving after an infraction and caps the speed at 60 km/h.
-#    generation_dense has 1.5 times the traffic, three times the parked vehicles and twice the pedestrians.
-opengigaflow eval generation load_model_path=experiments/<run>/final_model.pt \
-    eval.benchmark_config=opengigaflow/config/evaluation/data_generation.yaml \
-    eval.map_dir=maps/<set> env.num_maps=<count> eval.num_agents=4096 \
-    eval.render_scenarios=true eval.keep_zlib_replays=true eval.output_subdir=<tag> train.seed=<seed> vec.seed=<seed>
-
-# 2. Lane reports of the maps (repository venv)
-data_utils/export_rollouts.sh convert maps/<set> <sources_tsv> <output_root> <jobs>
-
-# 3. Rosbags (ROS 2 Humble or Jazzy with the Autoware message packages sourced)
-data_utils/export_rollouts.sh export experiments/<run>/eval/generation/<tag>/replays_zlib maps/<set> <sources_tsv> \
-    <holdout_txt> <output_root> <ego_count> <jobs> <min_ego_length_m>
-```
-
-- `<sources_tsv>` has one `<site>\t<path to lanelet2_map.osm>` line per map; sites listed in `<holdout_txt>` go to
-  the valid split. The header of `data_utils/export_rollouts.sh` describes the arguments.
-- Each bag holds the ego's kinematic state and steering, the tracked objects within 150 m, the traffic light states,
-  the turn indicators and the Lanelet2 route. `<output_root>/vehicles.json` lists the ego boxes.
-- An object on another level of a crossing is left out while it is within 6 m of the ego's path in plan view and at
-  least 3 m above or below it, so a vehicle on a bridge does not appear in the lane underneath.
-
 ## Performance
 
 ### GIGAFLOW benchmarks

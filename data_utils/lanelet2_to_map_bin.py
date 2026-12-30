@@ -708,7 +708,6 @@ def convert(input_path, cap_dead_ends, public_roads_only):
             }
             for t in traffic
         ],
-        "lane_lanelet_keys": [[entry["relation_id"], entry["key"][1]] for entry in lanelet_entries],
         "lane_length_m": [
             round(min(lane["length"] for lane in lanes), 2),
             round(max(lane["length"] for lane in lanes), 2),
@@ -742,7 +741,7 @@ def main():
     report["bytes"] = args.output.stat().st_size
     text = json.dumps(report, indent=2)
     args.report.write_text(text + "\n", encoding="utf-8")
-    summary = {k: v for k, v in report.items() if k not in ("traffic_detail", "lane_lanelet_keys")}
+    summary = {k: v for k, v in report.items() if k != "traffic_detail"}
     print(json.dumps(summary, indent=2))
 
 
